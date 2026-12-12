@@ -1,0 +1,11 @@
+rank,loan_id,sector,rating_grade,collateral,ead_eur_m,ead_share_pct,cum_ead_share_pct,pd_pct,lgd_pct,maturity_years,loss_if_default_eur_m,loss_vs_portfolio_el_x,loss_vs_capital_budget_pct,el_eur_m
+1,P0093,Energy,3,Unsecured,38.0,3.684,3.684,0.25,45.0,7.0,17.1,3.8,42.75,0.043
+2,P0678,Real Estate,5,Real estate,34.0,3.296,6.98,1.5,35.0,5.0,11.9,2.65,29.75,0.178
+3,P1138,Energy,4,Unsecured,30.0,2.908,9.888,0.6,45.0,5.0,13.5,3.0,33.75,0.081
+4,P0259,Real Estate,4,Real estate,26.0,2.521,12.409,0.6,35.0,7.0,9.1,2.02,22.75,0.055
+5,P1045,Retail,5,Receivables,22.0,2.133,14.541,1.5,40.0,3.0,8.8,1.96,22.0,0.132
+6,P1016,Manufacturing,4,Unsecured,20.0,1.939,16.48,0.6,45.0,5.0,9.0,2.0,22.5,0.054
+7,P0273,Energy,2,Real estate,13.803,1.338,17.818,0.1,35.0,4.0,4.831,1.07,12.078,0.005
+8,P0277,Real Estate,4,Real estate,9.419,0.913,18.732,0.6,35.0,1.0,3.297,0.73,8.242,0.02
+9,P0571,Technology,2,Receivables,6.673,0.647,19.378,0.1,40.0,1.0,2.669,0.59,6.673,0.003
+10,P0955,Energy,4,Unsecured,6.574,0.637,20.016,0.6,45.0,4.0,2.958,0.66,7.396,0.018

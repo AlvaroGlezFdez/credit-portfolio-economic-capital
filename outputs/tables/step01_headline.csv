@@ -1,0 +1,18 @@
+metric,value,unit
+Number of loans,1206,count
+Total EAD,1031.533,EUR M
+Average loan size,0.855,EUR M
+Median loan size,0.44,EUR M
+Largest sector by EAD,Real Estate,sector
+Largest sector share of EAD,27.078,%
+"Average PD, EAD-weighted (headline)",1.088,%
+"Average PD, simple",1.157,%
+"Average LGD, EAD-weighted",40.957,%
+Share of EAD in grades 5-7,28.807,%
+Largest loan as % of total EAD,3.684,%
+Top 10 loans as % of total EAD,20.016,%
+Total expected loss (sum PD x LGD x EAD),4.498,EUR M
+Total expected loss as % of EAD,0.436,%
+"Annual spread income (sum spread x EAD), before costs",16.886,EUR M
+Largest single-name loss if default (EAD x LGD),17.1,EUR M
+Loans whose loss-if-default exceeds total portfolio EL,7,count

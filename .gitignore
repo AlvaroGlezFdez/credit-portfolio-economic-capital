@@ -2,3 +2,16 @@
 Business_Case_IV.pdf
 portfolio_data.csv
 sector_correlations.csv
+
+# Raw data copies are not published either (same policy as above)
+data/raw/*.csv
+
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+build/
+dist/

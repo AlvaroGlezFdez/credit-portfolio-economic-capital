@@ -1,0 +1,10 @@
+group,n_loans,ead_share_pct
+Top 1 loans,1,3.684
+Top 5 loans,5,14.541
+Top 10 loans,10,20.016
+Top 20 loans,20,25.0
+Top 50 loans,50,33.766
+Top 1% of loans,13,21.78
+Top 5% of loans,61,36.358
+Top 10% of loans,121,47.577
+Top 20% of loans,242,62.913

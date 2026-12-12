@@ -1,0 +1,64 @@
+# Banco Meridian: how much safety cushion does a bank need?
+
+Portfolio credit risk and economic capital for a fictional mid-sized Spanish bank: 1,206 corporate
+loans (EUR 1.03 bn) in six sectors. The project answers the CFO's two questions:
+
+1. How much capital is needed to survive a 1-in-1,000-year crisis (99.9% one-year confidence)?
+2. In which sectors does the bank earn enough for the risk it takes (RAROC vs a 15% hurdle)?
+
+It follows the ten steps of *Business Case 4* (Management and Production Models, UAX). After those
+come an extension beyond the Gaussian one-factor model.
+
+| Step | Topic | Notebook | Status |
+|---|---|---|---|
+| 1 | First look at the data | `notebooks/01_portfolio.ipynb` | done |
+| 2–10 | Expected loss, Basel capital, Vasicek, Monte Carlo, sectors, sensitivity, allocation, RAROC, stress test | — | to do |
+
+## Repository layout
+
+```
+data/raw/            input CSVs, never modified (not version-controlled, see below)
+src/bc4/             the Python package: all logic lives here
+    config.py        policy parameters, paths, seed, sector order
+    data.py          loading and validation
+    portfolio.py     descriptive analytics, loan-level primitives
+    plotting.py      shared figure style and sector colours
+    reporting.py     unit conversion and table saving
+    steps/           one orchestration module per step (run())
+notebooks/           one notebook per step: narrative only, calls src/bc4
+outputs/figures/     generated figures   (stepNN_*.png)
+outputs/tables/      generated tables    (stepNN_*.csv, amounts in EUR M)
+tests/               pytest suite
+docs/decisions.md    log of modelling decisions and assumptions
+pipeline.py          runs every implemented step end to end
+```
+
+## Setup (Windows, Python 3.11+)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt      # pinned dependencies + the bc4 package (editable)
+```
+
+**Data.** The case files are not published in this repository. Copy `portfolio_data.csv` and
+`sector_correlations.csv` into `data/raw/`. Their SHA-256 checksums are checked on every run
+(`config.RAW_CHECKSUMS`), so the pipeline stops if a file differs from the one we received.
+
+## Run
+
+```powershell
+python pipeline.py               # all implemented steps; regenerates outputs/
+python pipeline.py --steps 1     # a subset
+pytest                           # test suite
+jupyter lab notebooks/           # narrative notebooks
+```
+
+## Conventions
+
+- Policy parameters (99.9%, 0.35% operating cost, 15% hurdle, EUR 40 M budget) are defined only in
+  `src/bc4/config.py`.
+- Amounts are in EUR internally and EUR M in displays. Column names carry their unit (`_eur`,
+  `_eur_m`, `_pct`, `_bps`).
+- Randomness (later steps) is seeded from `config.SEED`.
+- Each sector has one fixed colour in every figure (`plotting.SECTOR_COLORS`).
