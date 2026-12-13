@@ -6,13 +6,16 @@ loans (EUR 1.03 bn) in six sectors. The project answers the CFO's two questions:
 1. How much capital is needed to survive a 1-in-1,000-year crisis (99.9% one-year confidence)?
 2. In which sectors does the bank earn enough for the risk it takes (RAROC vs a 15% hurdle)?
 
-It follows the ten steps of *Business Case 4* (Management and Production Models, UAX). After those
-come an extension beyond the Gaussian one-factor model.
+It follows the ten steps of *Business Case 4* (Management and Production Models, UAX), then an
+extension (Step 11): a t-copula for tail dependence and importance sampling for precise tail
+estimates; optionally, capital-constrained portfolio optimisation.
 
 | Step | Topic | Notebook | Status |
 |---|---|---|---|
 | 1 | First look at the data | `notebooks/01_portfolio.ipynb` | done |
-| 2–10 | Expected loss, Basel capital, Vasicek, Monte Carlo, sectors, sensitivity, allocation, RAROC, stress test | — | to do |
+| 2 | Expected loss | `notebooks/02_expected_loss.ipynb` | done |
+| 3–10 | Basel capital, Vasicek, Monte Carlo, sectors, sensitivity, allocation, RAROC, stress test | — | to do |
+| 11 | Extension: t-copula, importance sampling | — | planned |
 
 ## Repository layout
 
@@ -21,11 +24,14 @@ data/raw/            input CSVs, never modified (not version-controlled, see bel
 src/bc4/             the Python package: all logic lives here
     config.py        policy parameters, paths, seed, sector order
     data.py          loading and validation
-    portfolio.py     descriptive analytics, loan-level primitives
+    portfolio.py     descriptive analytics of the loan book (Step 1)
+    expected_loss.py expected loss: loan level, by group, decomposition
+    economics.py     spread income, operating cost, net income (reused in RAROC)
+    utils.py         generic helpers (weighted averages, group tables)
     plotting.py      shared figure style and sector colours
     reporting.py     unit conversion and table saving
     steps/           one orchestration module per step (run())
-notebooks/           one notebook per step: narrative only, calls src/bc4
+notebooks/           one notebook per step: narrative only, calls src/bc4, writes no files
 outputs/figures/     generated figures   (stepNN_*.png)
 outputs/tables/      generated tables    (stepNN_*.csv, amounts in EUR M)
 tests/               pytest suite
@@ -48,7 +54,7 @@ pip install -r requirements.txt      # pinned dependencies + the bc4 package (ed
 ## Run
 
 ```powershell
-python pipeline.py               # all implemented steps; regenerates outputs/
+python pipeline.py               # all implemented steps; the only writer of outputs/
 python pipeline.py --steps 1     # a subset
 pytest                           # test suite
 jupyter lab notebooks/           # narrative notebooks

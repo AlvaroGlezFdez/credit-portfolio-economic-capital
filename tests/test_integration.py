@@ -35,3 +35,26 @@ def test_step01_runs_without_saving() -> None:
     headline = res.tables["headline"].set_index("metric")["value"]
     assert headline["Number of loans"] == 1206
     assert headline["Largest sector by EAD"] == "Real Estate"
+
+
+def test_total_el_reconciles_with_step01() -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import pandas as pd
+
+    from bc4.expected_loss import expected_loss
+    from bc4.portfolio import portfolio_headline
+    from bc4.steps import step02_expected_loss
+
+    data = load_data()
+    res = step02_expected_loss.run(data=data, save=False, close_figures=True)
+    step2_total_eur = res.tables["el_by_sector"].loc["Portfolio", "el_eur"]
+    step1_total_m = portfolio_headline(data.loans).set_index("metric").loc["Total expected loss (sum PD x LGD x EAD)", "value"]
+    assert step2_total_eur / config.EUR_PER_MILLION == pytest.approx(step1_total_m, rel=1e-12)
+    # independent computation straight from the raw CSV
+    raw = pd.read_csv(config.PORTFOLIO_CSV)
+    assert step2_total_eur == pytest.approx((raw["pd"] * raw["lgd"] * raw["ead"]).sum(), rel=1e-12)
+    assert expected_loss(data.loans).sum() == pytest.approx(step2_total_eur, rel=1e-12)
+    headline = res.tables["headline"].set_index("metric")["value"]
+    assert headline["Reconciliation difference (Step 2 - Step 1)"] == pytest.approx(0.0, abs=1e-12)

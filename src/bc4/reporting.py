@@ -14,12 +14,12 @@ import pandas as pd
 from bc4 import config
 
 #: Decimal places by unit suffix for saved / displayed tables.
-DECIMALS: dict[str, int] = {"_eur_m": 3, "_pct": 3, "_bps": 1, "_x": 2, "_years": 2}
+DECIMALS: dict[str, int] = {"_eur_m": 3, "_eur": 2, "_pct": 3, "_bps": 1, "_x": 2, "_years": 2, "_ratio": 3}
 DEFAULT_DECIMALS: int = 4
 MIXED_DECIMALS: int = 3
 
 
-def to_report_units(df: pd.DataFrame, round_values: bool = True) -> pd.DataFrame:
+def to_report_units(df: pd.DataFrame, round_values: bool = True, eur_in_millions: bool = True) -> pd.DataFrame:
     """Return a copy with EUR columns in EUR M and floats rounded.
 
     Parameters
@@ -28,14 +28,20 @@ def to_report_units(df: pd.DataFrame, round_values: bool = True) -> pd.DataFrame
         Table whose monetary columns end in ``_eur``.
     round_values : bool
         Round float columns according to :data:`DECIMALS`.
+    eur_in_millions : bool
+        If False, keep amounts in EUR (rounded to cents). Used for loan-level
+        tables, where EUR M would round small expected losses to zero.
 
     Returns
     -------
     pandas.DataFrame
-        Columns ``*_eur`` divided by 1e6 and renamed ``*_eur_m``.
+        Columns ``*_eur`` divided by 1e6 and renamed ``*_eur_m`` (if
+        ``eur_in_millions``).
     """
     out = df.copy()
-    renames = {c: f"{c}_m" for c in out.columns if isinstance(c, str) and c.endswith("_eur")}
+    renames = (
+        {c: f"{c}_m" for c in out.columns if isinstance(c, str) and c.endswith("_eur")} if eur_in_millions else {}
+    )
     for c in renames:
         out[c] = out[c] / config.EUR_PER_MILLION
     out = out.rename(columns=renames)
@@ -50,15 +56,20 @@ def to_report_units(df: pd.DataFrame, round_values: bool = True) -> pd.DataFrame
     return out
 
 
-def save_table(df: pd.DataFrame, name: str, tables_dir: Path = config.TABLES_DIR) -> Path:
+def save_table(
+    df: pd.DataFrame,
+    name: str,
+    tables_dir: Path = config.TABLES_DIR,
+    eur_in_millions: bool = True,
+) -> Path:
     """Save a table in report units as ``<tables_dir>/<name>.csv``.
 
     A named index is written as the first column; an unnamed RangeIndex is
-    dropped.
+    dropped. See :func:`to_report_units` for ``eur_in_millions``.
     """
     tables_dir.mkdir(parents=True, exist_ok=True)
     path = tables_dir / f"{name}.csv"
-    out = to_report_units(df)
+    out = to_report_units(df, eur_in_millions=eur_in_millions)
     keep_index = out.index.name is not None
     out.to_csv(path, index=keep_index, encoding="utf-8")
     return path

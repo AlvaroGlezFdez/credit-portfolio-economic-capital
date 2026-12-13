@@ -132,3 +132,7 @@ RAW_CHECKSUMS: Final[dict[str, str]] = {
 # ---------------------------------------------------------------------------
 
 EUR_PER_MILLION: Final[float] = 1_000_000.0
+
+#: Threshold defining the "large tickets" (the six loans of EUR 20-38 M found
+#: in Step 1). Analysis convention only, not a regulatory large-exposure limit.
+LARGE_EXPOSURE_THRESHOLD_EUR: Final[float] = 20_000_000.0

@@ -1,4 +1,7 @@
-"""Descriptive analytics of the loan book (Step 1) and loan-level primitives.
+"""Descriptive analytics of the loan book (Step 1).
+
+Loan-level EL and income primitives live in :mod:`bc4.expected_loss` and
+:mod:`bc4.economics`; they are imported here, never redefined.
 
 Conventions
 -----------
@@ -18,37 +21,15 @@ import numpy as np
 import pandas as pd
 
 from bc4 import config
+from bc4.economics import spread_income
+from bc4.expected_loss import expected_loss
+from bc4.utils import weighted_average
+
+# expected_loss and weighted_average are re-exported here for convenience (pf.expected_loss).
 
 # ---------------------------------------------------------------------------
 # Primitives
 # ---------------------------------------------------------------------------
-
-
-def weighted_average(values: pd.Series | np.ndarray, weights: pd.Series | np.ndarray) -> float:
-    """Weighted arithmetic mean ``sum(w * x) / sum(w)``.
-
-    Raises
-    ------
-    ValueError
-        If weights are negative or sum to zero.
-    """
-    x = np.asarray(values, dtype=float)
-    w = np.asarray(weights, dtype=float)
-    if x.shape != w.shape:
-        raise ValueError(f"shape mismatch: values {x.shape} vs weights {w.shape}")
-    if (w < 0).any() or w.sum() <= 0:
-        raise ValueError("weights must be non-negative with a positive sum")
-    return float(np.dot(x, w) / w.sum())
-
-
-def expected_loss(loans: pd.DataFrame) -> pd.Series:
-    """Loan-level one-year expected loss ``EL_i = PD_i * LGD_i * EAD_i`` in EUR."""
-    return (loans["pd"] * loans["lgd"] * loans["ead"]).rename("el_eur")
-
-
-def annual_spread_income_eur(loans: pd.DataFrame) -> float:
-    """Annual interest margin over funding cost, ``sum_i spread_i * EAD_i`` in EUR."""
-    return float((loans["spread_bps"] / 1e4 * loans["ead"]).sum())
 
 
 def loss_given_default_eur(loans: pd.DataFrame) -> pd.Series:
@@ -196,7 +177,7 @@ def portfolio_headline(
         (f"Top {n_top} loans as % of total EAD", top["cum_ead_share_pct"].iloc[-1], "%"),
         ("Total expected loss (sum PD x LGD x EAD)", el.sum() / m, "EUR M"),
         ("Total expected loss as % of EAD", 100.0 * el.sum() / ead.sum(), "%"),
-        ("Annual spread income (sum spread x EAD), before costs", annual_spread_income_eur(loans) / m, "EUR M"),
+        ("Annual spread income (sum spread x EAD), before costs", spread_income(loans).sum() / m, "EUR M"),
         ("Largest single-name loss if default (EAD x LGD)", lgd_loss.max() / m, "EUR M"),
         ("Loans whose loss-if-default exceeds total portfolio EL", int((lgd_loss > el.sum()).sum()), "count"),
     ]

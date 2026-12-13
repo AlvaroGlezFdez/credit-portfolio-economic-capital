@@ -8,13 +8,7 @@ import pytest
 
 from bc4 import config
 from bc4 import portfolio as pf
-from bc4.data import _finalise_portfolio_dtypes
 from bc4.reporting import save_table, to_report_units
-
-
-@pytest.fixture
-def loans(raw_portfolio: pd.DataFrame) -> pd.DataFrame:
-    return _finalise_portfolio_dtypes(raw_portfolio, config.SECTOR_ORDER)
 
 
 def test_weighted_average() -> None:
@@ -138,4 +132,6 @@ def test_collateral_by_sector_rows_sum_to_100(loans: pd.DataFrame) -> None:
 
 def test_annual_spread_income() -> None:
     df = pd.DataFrame({"spread_bps": [155.0, 100.0], "ead": [1_000_000.0, 2_000_000.0]})
-    assert pf.annual_spread_income_eur(df) == pytest.approx(15_500.0 + 20_000.0)
+    from bc4.economics import spread_income
+
+    assert spread_income(df).sum() == pytest.approx(15_500.0 + 20_000.0)

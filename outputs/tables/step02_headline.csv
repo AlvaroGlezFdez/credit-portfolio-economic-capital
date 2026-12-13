@@ -1,0 +1,15 @@
+metric,value,unit
+Total expected loss,4.498,EUR M
+Total expected loss as % of total EAD,0.436,%
+Total expected loss as reported in Step 1,4.498,EUR M
+Reconciliation difference (Step 2 - Step 1),0.0,EUR M
+Sector with the highest EL per euro lent,Real Estate,sector
+  its EL rate,0.619,% of EAD
+Sector with the highest EL in euros,Real Estate,sector
+  its EL,1.73,EUR M
+Share of total EL in grades 5-7,76.632,%
+Share of total EAD in grades 5-7,28.807,%
+Large tickets (EAD >= EUR 20 M): share of EAD,16.48,%
+Large tickets (EAD >= EUR 20 M): share of EL,12.068,%
+Top 10 EL contributors: share of total EL,21.453,%
+Annual net income before capital (spread - EL - operating cost),8.778,EUR M

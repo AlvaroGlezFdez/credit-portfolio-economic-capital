@@ -6,6 +6,37 @@ awaiting confirmation; `CONFIRMED` = agreed with the advisor; `CHANGED` = replac
 
 ---
 
+## Project scope and known model limitations
+
+### Step 11 extension (scope as of Step 2)
+
+| # | Item | Status |
+|---|---|---|
+| S1 | **Main extension: t-copula** in place of the Gaussian copula, to capture tail dependence (joint extreme defaults). | PLANNED |
+| S2 | **Importance sampling** for precise tail estimates: VaR and ES at 99.9% with confidence intervals. | PLANNED |
+| S3 | Optional, if time allows: capital-constrained **portfolio optimisation** (maximise RAROC subject to the EUR 40 M budget). | OPTIONAL |
+| S4 | **Stochastic / downturn LGD is out of scope.** LGD stays fixed per collateral type throughout. | CONFIRMED |
+
+**Design constraints for the simulation engine (Step 5), so that S1-S2 do not require rewriting later steps.**
+Nothing is implemented yet.
+- The dependence model (copula) is a swappable component. The engine takes the loan-to-factor mapping
+  (`PortfolioData.sector_index`), the factor correlation matrix and the per-loan correlation, and
+  turns them into default indicators. Gaussian and t are two implementations of the same interface.
+- The engine can return **per-scenario weights** next to the scenario losses (all equal to 1/S for
+  plain Monte Carlo). Every downstream statistic (EL, VaR, ES, Euler allocation, exceedance
+  probabilities) is computed from (losses, weights), so importance sampling reuses them unchanged.
+- Scenario losses are kept per sector (S x 6), not only in total, so Euler allocation (Step 8) works
+  from the same output.
+- Seeds come from `config.SEED` via independent streams, so results are reproducible block by block.
+
+### Known model limitations
+
+| # | Limitation | Consequence |
+|---|---|---|
+| L1 | **PD-LGD wrong-way risk is not modelled.** 82% of Real Estate sector EAD is secured by real estate collateral. In a property downturn, Real Estate defaults rise exactly when collateral values fall, so realised LGDs would exceed the fixed 35%. The model keeps LGD fixed and independent of the economy. Across loans, the data even show a slightly *negative* PD-LGD relation (Step 2, decomposition: covariance -1.0 bps), because the riskiest sector has the best collateral. | Crisis losses, and hence VaR/ES and economic capital, are likely **understated**, mostly for Real Estate. This should be stated in the Step 10 memo. |
+
+---
+
 ## Step 1 — First look at the data
 
 ### Data and validation
@@ -42,7 +73,28 @@ awaiting confirmation; `CONFIRMED` = agreed with the advisor; `CHANGED` = replac
 ### Observations to carry into later steps (no decision taken yet)
 
 - **Maturity:** loans have 1–7-year maturities, with no 6-year loans; 114 loans (13.7% of EAD) are at 7 years. The Basel IRB maturity adjustment normally caps M at 5 years. The statement's formula gives no cap. **Decision needed in Step 3.**
-- **LGD is deterministic and depends only on collateral** (35/40/45%). There is no recovery uncertainty in the data. This is a natural target for the Step 11 extension (stochastic LGD, possibly correlated with the systematic factor).
-- **Wrong-way risk in Real Estate:** 82% of Real Estate sector EAD is secured by real estate. The collateral value is likely to fall exactly when this sector defaults, so the fixed 35% LGD probably understates crisis losses. This is a candidate for Step 11.
+- **LGD is deterministic and depends only on collateral** (35/40/45%). There is no recovery uncertainty in the data. LGD is kept fixed throughout the project (see L1 below).
+- **Wrong-way risk in Real Estate:** 82% of Real Estate sector EAD is secured by real estate. The collateral value is likely to fall exactly when this sector defaults, so the fixed 35% LGD probably understates crisis losses. Recorded as known limitation L1 (not modelled).
 - **Spreads are a deterministic price grid:** spread = grade base price + fixed sector add-on (Energy −10, Technology −5, Real Estate 0, Manufacturing/Transport +5, Retail +10 bps). There is no loan-level pricing variation.
 - **Large-ticket cluster:** six loans of EUR 20–38 M (16.5% of EAD), well above the next largest (EUR 13.8 M). Expect the simulated 99.9% loss (Step 5) to exceed the infinitely-granular analytic formula (Step 4c).
+
+---
+
+## Step 2 — Expected loss
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 2.1 | **EL uses the bank's estimated, unfloored PDs** (grade 1 = 0.03%); LGD fixed per collateral type. | Decision 1.6: the 0.05% floor is for regulatory calculations only. | CONFIRMED |
+| 2.2 | **"EL as % of total EAD"** is reported two ways for each sector: the **EL rate** `EL_s / EAD_s` (headline, answers "EL per euro lent") and the **contribution** `EL_s / EAD_total` (adds up to the portfolio's 0.436%). | The statement's wording allows both readings. | PROPOSED |
+| 2.3 | **Net income** (`bc4.economics.net_income`) = `spread_bps / 10,000 x EAD - PD x LGD x EAD - 0.35% x EAD`, per loan, per year, before capital and taxes. Spread is the margin over the bank's funding cost, so funding is already netted. Step 9 reuses this function unchanged. | As defined in the statement (Step 9 / Idea 5). | PROPOSED |
+| 2.4 | **"Large tickets" = loans with EAD of EUR 20 M or more** (`config.LARGE_EXPOSURE_THRESHOLD_EUR`): exactly the six loans of EUR 20-38 M found in Step 1. This is an analysis convention, not the regulatory large-exposure definition (10% of capital). | Matches the cluster in the data; the next largest loan is EUR 13.8 M. | PROPOSED |
+| 2.5 | **Sector tables sorted by EL rate** (EL table) and by **EL as % of spread income** (economics table), portfolio row last. Grade tables in grade order. | Each table is sorted by the quantity its question asks about. | PROPOSED |
+| 2.6 | **Decomposition** uses EAD weights: `EL/EAD = PD_bar x LGD_bar + Cov_w(PD, LGD)` (exact identity). The naive figure with simple averages is shown for reference. | Explains the difference between total EL and (average PD) x (average LGD) x EAD. | PROPOSED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 2.E1 | **Module split.** `expected_loss.py` holds EL and its aggregations. `economics.py` holds spread income, operating cost and net income. `utils.py` holds generic helpers (weighted average, group-by with a total row). `portfolio.py` (Step 1) now imports these instead of defining its own `expected_loss`, so EL and spread income are each defined exactly once. | Small modules named for what Step 9 / Step 10 will import (`from bc4.economics import net_income`). Every function takes any loan DataFrame, so stressed copies (PD multipliers, Step 10) go through the same code. A test checks this. |
+| 2.E2 | **The loan-level table `step02_loan_el.csv` is saved in EUR** (cents), not EUR M (`save_table(..., eur_in_millions=False)`). | In EUR M, the smallest loan-level ELs would round to zero. |
+| 2.E3 | **Only `pipeline.py` writes `outputs/`; notebooks call `run(save=False)`.** | The inline (notebook) and Agg (pipeline) renderers produce slightly different PNGs, so outputs depended on which ran last. Step 1 figures in `outputs/figures/` are now the pipeline renders (one-time diff vs the Step 1 commit; same content). |

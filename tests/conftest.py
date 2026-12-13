@@ -60,3 +60,11 @@ def csv_files(tmp_path: Path, raw_portfolio: pd.DataFrame, raw_correlations: pd.
     out.to_csv(p_port, index=False)
     raw_correlations.to_csv(p_corr)
     return p_port, p_corr
+
+
+@pytest.fixture
+def loans(raw_portfolio: pd.DataFrame) -> pd.DataFrame:
+    """The synthetic portfolio with analysis dtypes (as returned by ``load_portfolio``)."""
+    from bc4.data import _finalise_portfolio_dtypes
+
+    return _finalise_portfolio_dtypes(raw_portfolio, config.SECTOR_ORDER)

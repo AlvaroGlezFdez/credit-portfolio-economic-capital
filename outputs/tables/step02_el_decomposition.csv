@@ -1,0 +1,8 @@
+sector,pd_ead_weighted_pct,lgd_ead_weighted_pct,el_rate_bps,wavg_pd_lgd_bps,pd_bar_x_lgd_bar_bps,cov_pd_lgd_bps,el_eur_m,naive_el_eur_m,naive_minus_el_eur_m,naive_simple_el_eur_m
+Energy,0.477,42.798,20.7,20.7,20.4,0.3,0.43,0.424,-0.006,0.452
+Real Estate,1.693,36.778,61.9,61.9,62.3,-0.3,1.73,1.739,0.009,1.808
+Retail,1.367,42.283,58.2,58.2,57.8,0.4,0.816,0.81,-0.006,0.781
+Manufacturing,0.945,43.198,41.1,41.1,40.8,0.3,0.767,0.762,-0.005,0.874
+Transport,1.033,41.734,42.9,42.9,43.1,-0.2,0.51,0.512,0.002,0.55
+Technology,0.607,41.848,24.8,24.8,25.4,-0.6,0.245,0.251,0.006,0.308
+Portfolio,1.088,40.957,43.6,43.6,44.6,-1.0,4.498,4.598,0.099,4.946

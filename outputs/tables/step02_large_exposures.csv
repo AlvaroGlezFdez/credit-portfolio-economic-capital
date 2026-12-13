@@ -1,0 +1,4 @@
+group,n_loans,ead_eur_m,ead_share_pct,el_eur_m,el_share_pct,el_rate_bps,loss_if_default_eur_m
+EAD >= EUR 20 M,6,170.0,16.48,0.543,12.068,31.9,69.4
+EAD < EUR 20 M,1200,861.533,83.52,3.955,87.932,45.9,353.081
+Portfolio,1206,1031.533,100.0,4.498,100.0,43.6,422.481

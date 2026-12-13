@@ -1,0 +1,11 @@
+el_rank,loan_id,sector,rating_grade,collateral,ead_eur_m,ead_rank,ead_share_pct,pd_pct,lgd_pct,el_eur_m,el_share_pct,cum_el_share_pct
+1,P1177,Real Estate,7,Real estate,5.242,15,0.508,10.0,35.0,0.183,4.079,4.079
+2,P0678,Real Estate,5,Real estate,34.0,2,3.296,1.5,35.0,0.178,3.968,8.047
+3,P1045,Retail,5,Receivables,22.0,5,2.133,1.5,40.0,0.132,2.934,10.981
+4,P1026,Real Estate,6,Real estate,6.131,12,0.594,4.0,35.0,0.086,1.908,12.889
+5,P1138,Energy,4,Unsecured,30.0,3,2.908,0.6,45.0,0.081,1.801,14.69
+6,P0514,Real Estate,7,Real estate,1.878,93,0.182,10.0,35.0,0.066,1.461,16.151
+7,P0947,Energy,7,Unsecured,1.389,157,0.135,10.0,45.0,0.063,1.39,17.541
+8,P1096,Manufacturing,7,Unsecured,1.364,161,0.132,10.0,45.0,0.061,1.365,18.905
+9,P0291,Real Estate,6,Unsecured,3.333,28,0.323,4.0,45.0,0.06,1.334,20.239
+10,P0259,Real Estate,4,Real estate,26.0,4,2.521,0.6,35.0,0.055,1.214,21.453
