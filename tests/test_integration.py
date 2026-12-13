@@ -130,3 +130,34 @@ def test_step05_monte_carlo_small_run() -> None:
     measures = s5.risk_measures_table(actual, float(data.loans["ead"].sum()), boot)
     assert (measures["ci95_low_eur"] <= measures["estimate_eur"]).all()
     assert (measures["estimate_eur"] <= measures["ci95_high_eur"]).all()
+
+
+def test_step06_sectors_small_run() -> None:
+    """Step 6 logic on the real book with 20,000 scenarios (no cache written)."""
+    import numpy as np
+
+    from bc4 import risk_measures as rm
+    from bc4.steps import step06_sectors as s6
+
+    data = load_data()
+    sims, cached = s6.run_simulations(data, write_cache=False, n_scenarios=20_000)
+    assert cached == {"one_factor": False, "six_sectors": False}
+    one, six = sims["one_factor"], sims["six_sectors"]
+    # common random numbers: Z_Energy = Y (first factor) and the same idiosyncratic draws
+    np.testing.assert_array_equal(six.factors[:, 0], one.factors[:, 0])
+    np.testing.assert_allclose(six.sector_loss[:, 0], one.sector_loss[:, 0])
+    paired = rm.bootstrap_tail_statistics_paired([one.total_loss, six.total_loss], 0.999, 20,
+                                                 np.random.default_rng(0))
+    t = s6.compute_tables(data, sims, paired)
+    checks = t["correlation_checks"].set_index("metric")["value"]
+    assert bool(checks["All eigenvalues > 0 (positive definite)"])
+    assert float(checks["max |L L' - C|"]) < 1e-12
+    # Step 5 reference recomputed for this run (the published 1M-scenario table does not match it)
+    ec = t["ec_comparison"].set_index("measure")
+    assert ec.loc["Monte Carlo, one factor (Step 5)", "capital_eur"] == pytest.approx(
+        rm.tail_statistics(one.total_loss, 0.999)[3])
+    sa = t["standalone_sector_ec"]
+    assert sa.loc["Sum of sectors", "step6_standalone_ec_eur"] == pytest.approx(
+        sa.drop("Sum of sectors")["step6_standalone_ec_eur"].sum())
+    assert t["implied_correlation_summary"].set_index("pairs").loc["Same sector", "six_over_one_factor_ratio"] \
+        == pytest.approx(1.0)

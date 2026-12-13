@@ -27,6 +27,7 @@ from bc4.steps import (  # noqa: E402
     step03_regulatory_capital,
     step04_vasicek,
     step05_monte_carlo,
+    step06_sectors,
 )
 
 LOG = logging.getLogger("bc4.pipeline")
@@ -38,6 +39,7 @@ STEPS: dict[int, Callable[..., object]] = {
     3: step03_regulatory_capital.run,
     4: step04_vasicek.run,
     5: step05_monte_carlo.run,
+    6: step06_sectors.run,
 }
 
 

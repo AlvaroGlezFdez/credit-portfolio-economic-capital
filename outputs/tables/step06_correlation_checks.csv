@@ -1,0 +1,11 @@
+metric,value,unit
+Smallest eigenvalue,0.317,-
+Largest eigenvalue,3.817,-
+All eigenvalues > 0 (positive definite),True,-
+Condition number (largest / smallest eigenvalue),12.04,x
+L is lower triangular,True,-
+max |L L' - C|,0.0,-
+"max |corr(simulated Z) - C|, off-diagonal",0.001,-
+max |std(simulated Z) - 1|,0.001,-
+max |mean(simulated Z)|,0.001,-
+"Standard error of a sample correlation, (1 - c^2) / sqrt(S), at c = 0.6",0.001,-

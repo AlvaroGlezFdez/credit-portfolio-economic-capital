@@ -1,0 +1,10 @@
+metric,value,unit
+Scenarios (simulated years),1000000,count
+Block size,10000,scenarios
+Seed and spawn key,"SEED=20261212, key=(5, 0) (same as Step 5)",-
+Factor model,6 correlated sector factors (Basel rho),-
+Dependence model,gaussian,-
+Shared with Step 5 (common random numbers),every idiosyncratic eps_i; first independent factor normal u_1 = Step 5's Y (so Z_Energy = Y),-
+Not shared,"u_2..u_6, hence the other five sector factors",-
+"Simulation runtime, six-sector book",25.79,seconds
+Bootstrap resamples (paired with Step 5),1000,count

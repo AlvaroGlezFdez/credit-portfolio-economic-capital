@@ -20,10 +20,17 @@ The engine combines three independent, swappable pieces:
   thresholds.
 
 Each piece draws from its own random stream, all derived from
-:data:`bc4.config.SEED` and a spawn key. Two simulations with the same key
-therefore share the *same* systematic draws (common random numbers) even if
-their portfolios differ in size, so comparing them isolates the portfolio
-effect.
+:data:`bc4.config.SEED` and a spawn key. Each independent factor normal
+``u_j`` also has its own stream, the first being the one-factor stream.
+Two simulations with the same key therefore share:
+
+* the systematic draws, even if their portfolios differ in size;
+* the idiosyncratic draws, if they have the same loans;
+* across factor models, the first independent normal: ``u_1`` of a k-factor
+  model is the ``Y`` of the one-factor model.
+
+These common random numbers make comparisons isolate the change in the
+portfolio or the model.
 
 Every result carries a weight per scenario (``1 / S`` here; Step 11's
 importance sampling will change them). Every statistic in
@@ -54,6 +61,7 @@ from bc4 import config
 
 FloatArray = NDArray[np.float64]
 ArrayLike1d = Sequence[float] | NDArray[np.float64]
+ArrayLike2d = Sequence[Sequence[float]] | NDArray[np.float64]
 
 #: Bumped whenever the engine's random-number usage or outputs change, so stale caches are not reused.
 ENGINE_VERSION: str = "1"
@@ -165,6 +173,51 @@ class SimulationPortfolio:
 # ---------------------------------------------------------------------------
 
 
+def cholesky_factor(corr: ArrayLike2d, allow_semidefinite: bool = False, tol: float = 1e-12) -> FloatArray:
+    """Lower-triangular ``L`` with ``L L' = corr``.
+
+    Parameters
+    ----------
+    corr : array-like
+        Symmetric correlation matrix.
+    allow_semidefinite : bool
+        If False (default) the matrix must be positive definite (all
+        eigenvalues > ``tol``), as required for the sector correlation
+        matrix. If True, singular positive semi-definite matrices are accepted
+        and factorised by a Cholesky recursion that sets the columns with a
+        zero pivot to zero. For example, the all-ones matrix gives
+        ``L[:, 0] = 1`` and every other column 0: every factor equals the first
+        draw, i.e. the one-factor model.
+
+    Raises
+    ------
+    ValueError
+        If the matrix is not square and symmetric, or is not positive
+        (semi-)definite. The message reports the smallest eigenvalue.
+    """
+    c = np.asarray(corr, dtype=np.float64)
+    if c.ndim != 2 or c.shape[0] != c.shape[1] or not np.allclose(c, c.T, atol=1e-12):
+        raise ValueError("correlation matrix must be square and symmetric")
+    min_eig = float(np.linalg.eigvalsh(c).min())
+    if min_eig > tol:
+        return np.linalg.cholesky(c)
+    if not allow_semidefinite or min_eig < -1e-10:
+        kind = "positive semi-definite" if allow_semidefinite else "positive definite"
+        raise ValueError(f"correlation matrix is not {kind}: smallest eigenvalue {min_eig:.3e}")
+    k = c.shape[0]
+    low = np.zeros_like(c)
+    for j in range(k):
+        pivot = c[j, j] - low[j, :j] @ low[j, :j]
+        if pivot <= 1e-10:
+            continue  # zero pivot: this direction carries no new randomness
+        low[j, j] = np.sqrt(pivot)
+        low[j + 1:, j] = (c[j + 1:, j] - low[j + 1:, :j] @ low[j, :j]) / low[j, j]
+    if not np.allclose(low @ low.T, c, atol=1e-9):
+        raise ValueError("semi-definite Cholesky failed to reproduce the matrix")
+    return low
+
+
+
 @dataclass(frozen=True)
 class FactorModel:
     """Loadings of the loans on correlated standard-normal systematic factors.
@@ -194,6 +247,7 @@ class FactorModel:
             raise ValueError("one name per factor")
         if not np.allclose(np.diag(self.factor_correlation), 1.0):
             raise ValueError("factor_correlation must have a unit diagonal")
+        cholesky_factor(self.factor_correlation, allow_semidefinite=True)  # raises if not PSD
         sv = self.systematic_variance
         if np.any(sv < 0) or np.any(sv >= 1):
             raise ValueError("systematic variance of every loan must lie in [0, 1)")
@@ -204,6 +258,24 @@ class FactorModel:
         r = np.asarray(rho, dtype=np.float64)
         return cls(loadings=np.sqrt(r)[:, None], factor_correlation=np.ones((1, 1)), factor_names=("Economy",),
                    name="single factor (Basel rho)")
+
+    @classmethod
+    def sector_factors(
+        cls, rho: ArrayLike1d, sector: NDArray[np.int64], correlation: ArrayLike2d, sector_names: Sequence[str],
+    ) -> FactorModel:
+        """One factor per sector, correlated by ``correlation``; loan ``i`` loads ``sqrt(rho_i)`` on its own sector only.
+
+        ``A_i = sqrt(rho_i) Z_s(i) + sqrt(1 - rho_i) eps_i`` with ``Z ~ N(0, C)``.
+        The systematic variance stays ``rho_i``, as in the one-factor model;
+        only the correlation *between* sectors changes (``C_st`` instead of 1).
+        """
+        r = np.asarray(rho, dtype=np.float64)
+        codes = np.asarray(sector, dtype=np.int64)
+        k = len(sector_names)
+        loadings = np.zeros((r.size, k))
+        loadings[np.arange(r.size), codes] = np.sqrt(r)
+        return cls(loadings=loadings, factor_correlation=np.asarray(correlation, dtype=np.float64),
+                   factor_names=tuple(sector_names), name=f"{k} correlated sector factors (Basel rho)")
 
     @property
     def n_factors(self) -> int:
@@ -222,8 +294,8 @@ class FactorModel:
 
     @property
     def cholesky(self) -> FloatArray:
-        """Lower-triangular ``C`` with ``C C' = Sigma``."""
-        return np.linalg.cholesky(self.factor_correlation)
+        """Lower-triangular ``L`` with ``L L' = Sigma`` (see :func:`cholesky_factor`)."""
+        return cholesky_factor(self.factor_correlation, allow_semidefinite=True)
 
     def fingerprint(self) -> str:
         """SHA-256 of the loadings and correlation (cache key)."""
@@ -242,8 +314,8 @@ class DependenceModel(Protocol):
 
     name: str
 
-    def draw_factors(self, rng: np.random.Generator, n: int, factor_model: FactorModel) -> FloatArray:
-        """Systematic factors, shape ``(n, n_factors)``."""
+    def draw_factors(self, rngs: Sequence[np.random.Generator], n: int, factor_model: FactorModel) -> FloatArray:
+        """Systematic factors, shape ``(n, n_factors)``, from one independent stream per factor (``rngs``)."""
         ...
 
     def draw_mixing(self, rng: np.random.Generator, n: int) -> FloatArray | None:
@@ -265,9 +337,11 @@ class GaussianCopula:
 
     name: str = "gaussian"
 
-    def draw_factors(self, rng: np.random.Generator, n: int, factor_model: FactorModel) -> FloatArray:
-        z = rng.standard_normal((n, factor_model.n_factors))
-        return z if factor_model.n_factors == 1 else z @ factor_model.cholesky.T
+    def draw_factors(self, rngs: Sequence[np.random.Generator], n: int, factor_model: FactorModel) -> FloatArray:
+        k = factor_model.n_factors
+        # Independent normals u_j, each from its own stream: u_1 is exactly the one-factor draw.
+        u = np.column_stack([rngs[j].standard_normal(n) for j in range(k)])
+        return u if k == 1 else u @ factor_model.cholesky.T  # Z = L u, row by row
 
     def draw_mixing(self, rng: np.random.Generator, n: int) -> FloatArray | None:
         return None
@@ -434,6 +508,11 @@ def simulate(
     t0 = time.perf_counter()
     streams = {piece: np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, piece)))
                for piece in (_FACTOR_STREAM, _MIXING_STREAM, _IDIOSYNCRATIC_STREAM)}
+    # One stream per independent factor draw. The first is the factor stream itself, so the one-factor
+    # model and factor 1 of a k-factor model see the same numbers (common random numbers).
+    factor_streams = [streams[_FACTOR_STREAM]] + [
+        np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, _FACTOR_STREAM, j)))
+        for j in range(1, factor_model.n_factors)]
     beta = factor_model.loadings.astype(np.float32)
     idio_w = factor_model.idiosyncratic_weight.astype(np.float32)
     thr = copula.thresholds(portfolio.pd).astype(np.float32)
@@ -454,7 +533,7 @@ def simulate(
     for start in range(0, n_scenarios, block_size):
         b = min(block_size, n_scenarios - start)
         sl = slice(start, start + b)
-        z = copula.draw_factors(streams[_FACTOR_STREAM], b, factor_model)
+        z = copula.draw_factors(factor_streams, b, factor_model)
         mixing = copula.draw_mixing(streams[_MIXING_STREAM], b)
         a = copula.draw_idiosyncratic(streams[_IDIOSYNCRATIC_STREAM], b, n)
         a *= idio_w

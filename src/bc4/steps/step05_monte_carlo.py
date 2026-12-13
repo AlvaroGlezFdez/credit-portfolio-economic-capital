@@ -89,12 +89,14 @@ def granular_portfolio(portfolio: SimulationPortfolio) -> SimulationPortfolio:
 
 def run_simulations(
     loans: pd.DataFrame, force: bool = False, write_cache: bool = True, n_scenarios: int = N_SCENARIOS,
+    books: tuple[str, ...] = ("actual", "granular"),
 ) -> tuple[dict[str, SimulationResult], dict[str, bool]]:
-    """Simulate (or reload from ``outputs/cache``) the actual and the granular book."""
-    books = {"actual": actual_portfolio(loans)}
-    books["granular"] = granular_portfolio(books["actual"])
+    """Simulate (or reload from ``outputs/cache``) the actual and/or the granular book."""
+    portfolios = {"actual": actual_portfolio(loans)}
+    portfolios["granular"] = granular_portfolio(portfolios["actual"])
     sims, cached = {}, {}
-    for name, book in books.items():
+    for name in books:
+        book = portfolios[name]
         result, hit = simulate_cached(
             config.CACHE_DIR / CACHE_FILES[name], book, FactorModel.single_factor(book.rho), GaussianCopula(),
             n_scenarios, SIM_KEY, BLOCK_SIZE, group_codes={"rating_grade": book.rating_grade - 1},

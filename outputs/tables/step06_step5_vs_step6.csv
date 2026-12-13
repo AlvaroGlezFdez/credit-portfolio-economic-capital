@@ -1,0 +1,5 @@
+measure,step5_one_factor_eur_m,step6_six_sectors_eur_m,difference_eur_m,difference_pct,difference_ci95_low_eur_m,difference_ci95_high_eur_m,difference_ci_excludes_zero,step6_outside_step5_ci95,step5_outside_step6_ci95
+Expected loss (EL),4.504,4.497,-0.007,-0.157,-0.015,0.001,False,False,False
+VaR 99.9%,52.367,39.924,-12.444,-23.762,-13.141,-11.767,True,True,True
+ES 99.9%,63.858,47.212,-16.646,-26.067,-17.587,-15.685,True,True,True
+Economic capital EC = VaR 99.9% - EL,47.863,35.426,-12.436,-25.983,-13.13,-11.762,True,True,True

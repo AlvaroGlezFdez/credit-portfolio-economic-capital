@@ -1,0 +1,6 @@
+measure,capital_eur_m,ci95_low_eur_m,ci95_high_eur_m,capital_of_ead_pct,capital_of_budget_pct,minus_budget_eur_m
+"Analytic ASRF, one factor (Step 4c)",42.743,,,4.144,106.856,2.743
+"Monte Carlo, one factor (Step 5)",47.863,47.115,48.55,4.64,119.658,7.863
+"Monte Carlo, six sectors (Step 6)",35.426,34.919,35.792,3.434,88.566,-4.574
+"Regulatory capital, Basel IRB (Step 3)",63.545,,,6.16,158.863,23.545
+Board capital budget,40.0,,,3.878,100.0,0.0

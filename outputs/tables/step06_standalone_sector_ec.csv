@@ -1,0 +1,8 @@
+sector,step6_el_eur_m,step6_standalone_var_eur_m,step6_standalone_ec_eur_m,step6_standalone_var_ci95_low_eur_m,step6_standalone_var_ci95_high_eur_m,step5_el_eur_m,step5_standalone_var_eur_m,step5_standalone_ec_eur_m
+Energy,0.43,18.347,17.917,18.27,18.422,0.43,18.347,17.917
+Real Estate,1.73,21.573,19.844,21.342,21.792,1.732,21.68,19.948
+Retail,0.815,13.401,12.586,13.285,13.506,0.818,13.516,12.698
+Manufacturing,0.767,12.941,12.174,12.796,13.089,0.768,12.849,12.081
+Transport,0.51,6.615,6.105,6.525,6.687,0.51,6.583,6.073
+Technology,0.246,4.047,3.801,3.985,4.102,0.246,4.034,3.788
+Sum of sectors,4.497,76.923,72.426,,,4.504,77.01,72.505

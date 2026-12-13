@@ -92,7 +92,7 @@ def test_factor_model_single_and_correlated() -> None:
     corr = np.array([[1.0, 0.5], [0.5, 1.0]])
     fm2 = sim.FactorModel(loadings=np.array([[0.4, 0.0], [0.0, 0.4]]), factor_correlation=corr,
                           factor_names=("A", "B"), name="two sectors")
-    z = sim.GaussianCopula().draw_factors(np.random.default_rng(0), 200_000, fm2)
+    z = sim.GaussianCopula().draw_factors([np.random.default_rng(0), np.random.default_rng(1)], 200_000, fm2)
     assert np.corrcoef(z.T)[0, 1] == pytest.approx(0.5, abs=0.01)
     with pytest.raises(ValueError):
         sim.FactorModel(loadings=np.array([[1.0]]), factor_correlation=np.ones((1, 1)), factor_names=("x",), name="bad")

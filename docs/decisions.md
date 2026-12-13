@@ -203,3 +203,45 @@ The simulated VaR is **10.9% above** the analytic VaR of Step 4 (EUR 47.24 M), w
 - **Simulated EC (EUR 47.9 M) is 120% of the EUR 40 M Board budget** and 75% of the regulatory capital (EUR 63.5 M), even with a single factor.
 - **Concentration matters in the tail.** The six large loans are 16.5% of EAD but 29.5% of the loss in the worst 0.1% of years. In 93% of those years at least one of them defaults; in an average year only 4.8% do.
 - **Selection effect.** P0093 (EUR 38 M, PD 0.25%) defaults in 21.8% of the tail years. That is 87× its PD and 3.4× its conditional PD at y* (6.4%). The worst years are partly worst *because* a large loan defaulted, which is exactly what the formula cannot see.
+
+## Step 6 — Sectors do not suffer equally (six correlated sector factors)
+
+**Headline:** the same 1,000,000 years, the same book and the same assumptions as Step 5. Only the single economy Y is replaced by six correlated sector economies Z ~ N(0, C).
+
+| Measure | EUR M | 95% CI | Step 5 → Step 6 |
+|---|---|---|---|
+| EL | 4.50 | | −0.01 (CI of difference [−0.02, 0.00]) |
+| VaR 99% | 24.31 | | |
+| **VaR 99.9%** | **39.92** | [39.44, 40.29] | −12.44 (−23.8%), CI [−13.14, −11.77] |
+| ES 99.9% | 47.21 | [46.49, 47.90] | −16.65 (−26.1%), CI [−17.59, −15.69] |
+| **EC** | **35.43** | [34.92, 35.79] (3.43% of EAD) | −12.44 (−26.0%), CI [−13.13, −11.76] |
+
+EC is now **89% of the EUR 40 M budget** (Step 5: 120%). The change is far larger than the Monte Carlo noise: each model's estimate lies outside the other's interval, and the paired interval of the difference excludes zero.
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 6.1 | **Model:** A_i = √ρ_i · Z_s(i) + √(1−ρ_i) · ε_i, with Z = L·u, C = L·Lᵀ from `sector_correlations.csv` and ρ_i the Basel correlation of Step 5. Each loan loads only on its own sector. | Prescribed. Each loan's systematic variance is still ρ_i (unit-tested). Only the correlation between loans of *different* sectors changes, from √(ρ_iρ_j) to √(ρ_iρ_j)·C_st. | CONFIRMED |
+| 6.2 | **Same settings as Step 5:** S = 1,000,000, blocks of 10,000, estimated PDs (no floor), fixed LGD, one-year default mode, actual book. | Prescribed. The factor model is then the only difference. | CONFIRMED |
+| 6.3 | **C is used as given.** Its eigenvalues are 3.82, 0.68, 0.46, 0.38, 0.35, 0.32. All are positive, the condition number is 12.0, and the first eigenvalue explains 64% of the variance. L is the standard Cholesky factor with the sectors in `config.SECTOR_ORDER`, so Energy comes first. The code refuses a matrix that is not positive definite and reports its smallest eigenvalue; there is no silent repair. | C is well conditioned, so no repair is needed. The sector order matters only for which sector shares its factor with Step 5 (see 6.4); the law of Z does not depend on it. | PROPOSED |
+| 6.4 | **Common random numbers with Step 5.** Same seed and spawn key (5, 0).<br>• **Shared:** every idiosyncratic ε_i, and the first independent normal u_1, which is Step 5's Y. Because L[0,0] = 1, Z_Energy = Y exactly.<br>• **Not shared:** u_2 … u_6, each drawn from its own stream, hence the other five sector factors.<br>With C = all ones the engine reproduces Step 5's losses exactly (unit-tested). | The difference between the two runs then comes from the sector structure, not from fresh noise. With the paired bootstrap the EC difference has an interval of width EUR 1.37 M, against about 1.69 M if the two runs were independent. | PROPOSED |
+| 6.5 | **Intervals.**<br>• Step 6's own intervals use the same methods as Step 5: order statistics for VaR, mean ± 1.96 SE for EL, bootstrap for ES and EC.<br>• The bootstrap is **paired**: 1,000 resamples (stream (6, 1)), each applying one set of scenario indices to both loss series. It gives Step 6's ES and EC intervals and the interval of each Step 5 → Step 6 difference.<br>• Step 5's intervals are those published in Step 5, read from its table, which is checked to belong to the same simulation.<br>"Outside the CI" means Step 6's estimate lies outside Step 5's interval, and vice versa. | The brief asks whether the change lies outside the intervals. The paired interval answers the sharper question: is the difference itself real? | PROPOSED |
+| 6.6 | **Implied correlation** for sectors s, t is the average of √(ρ_iρ_j)·C_st over pairs of *distinct* loans i in s and j in t. The summary rows average over all such pairs; they are not EAD-weighted. | A plain, readable statistic. Within a sector it equals the one-factor value (20.0%). Across sectors it falls from 20.2% to 11.6%, a ratio of 0.57. | PROPOSED |
+| 6.7 | **Tail years** are the 1,000 worst years of *each* simulation (worst 0.1%). These are different years in the two models. | Same definition as Step 5 (5.8). Each model is described by its own worst years. | PROPOSED |
+| 6.8 | **Stand-alone sector EC** = VaR 99.9% − EL of that sector's own loss column, taken from the same simulation with no re-simulation. **Diversification ratio** = portfolio EC / sum of the stand-alone ECs. Both ratios divide by the same sum, the one from the Step 6 run (EUR 72.43 M; the Step 5 run gives 72.51 M). | A sector's losses depend only on its own factor and its own loans, so its column *is* a stand-alone simulation. Its law is the same in both models: Energy's stand-alone EC is identical in the two runs because of common random numbers, and the other sectors agree within noise. | PROPOSED |
+| 6.9 | **Comparison table bases.**<br>• Analytic = Step 4(c) ASRF EC: one factor, estimated PDs, VaR − EL = EUR 42.74 M.<br>• Regulatory = Step 3 headline Basel capital: floored PDs and maturity adjustment, EUR 63.55 M.<br>• Budget = EUR 40 M.<br>The regulatory figure is computed on a different basis and is shown as context. | As listed in the brief. | PROPOSED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 6.E1 | **`simulation.cholesky_factor`.** By default it requires a strictly positive-definite matrix and raises `ValueError("correlation matrix is not positive definite: smallest eigenvalue …")`. With `allow_semidefinite=True`, which `FactorModel` uses internally, it also factorises singular PSD matrices; columns with a zero pivot are set to zero. For example, C = all ones gives L[:,0] = 1 and every other column 0. | This lets the one-factor model be written as a six-factor model with C = all ones, which the tests use to check the engine. Step 6 itself calls the strict version on the data's C. |
+| 6.E2 | **One random stream per independent factor.** `DependenceModel.draw_factors` now takes a list of generators. Factor 1 uses Step 5's factor stream; factors 2…k use the sub-streams (…, 0, j). `ENGINE_VERSION` is unchanged. | Drawing a (k × n) block from one stream would desynchronise u_1 from Step 5's Y after the first block. Single-factor output is bit-identical to before: Step 5's cache is still valid and its tables and figures are unchanged. |
+| 6.E3 | **Cache.** The six-sector run is cached in `outputs/cache/step06_sector_book.npz` (git-ignored). The one-factor run reuses Step 5's cache. `--force-simulation` re-simulates both. Runtime: simulation 23 s; the paired bootstrap of the two series takes about 38 s; the whole of Step 6 takes about 48 s when the cache is reused. | Same pattern as Step 5 (5.E3). |
+| 6.E4 | **`risk_measures.bootstrap_tail_statistics_paired`.** It uses the same exact top-M shortcut as Step 5's bootstrap and matches the full computation resample by resample to 1e-12 (unit-tested). | Needed for the interval of the difference (6.5). |
+
+### Observations to carry into later steps (no decision taken yet)
+
+- **The factor model moves EC by EUR 12.4 M, more than the EUR 4.6 M gap between Step 5's EC and the budget.** The answer to "is 40 M enough?" depends on the dependence model chosen.
+- **Real Estate drives the tail.** In the worst years its factor averages −2.66, the worst of the six; its share of the tail loss rises from 31.4% to 36.7%. Technology, the least correlated sector, contributes 2.9%. In Step 5 the single economy averaged −3.17 in the tail years: no sector needs to be as bad as that, because the bad years are now partly sector crises.
+- **Concentration matters relatively more.** The six large loans' share of the tail loss rises from 29.5% to 38.5%. Their defaults now stand out more, because the rest of the book is better diversified across sectors. Years with 3 or more large-loan defaults are rarer in the tail (8.1% vs 15.2%), since the large loans sit in different sectors.
+- **Diversification.** The sum of stand-alone sector ECs is EUR 72.4 M. The portfolio needs 66% of that with one factor and 49% with six sectors.

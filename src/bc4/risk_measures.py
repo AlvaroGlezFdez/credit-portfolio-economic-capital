@@ -19,7 +19,7 @@ Definitions (weighted empirical distribution ``F_w(x) = sum_{L_s <= x} w_s``):
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -229,4 +229,54 @@ def bootstrap_tail_statistics(
         es_args = (top, counts / n, cdf, alpha)
         var = float(top[_var_index(cdf, alpha)])
         out[b] = (el, var, _es_sorted(*es_args), var - el)
+    return out
+
+
+def bootstrap_tail_statistics_paired(
+    series: Sequence[ArrayLike],
+    alpha: float,
+    n_resamples: int,
+    rng: np.random.Generator,
+) -> NDArray[np.float64]:
+    """Paired bootstrap of ``[EL, VaR_a, ES_a, VaR_a - EL]`` for several loss series on the same scenarios.
+
+    Each resample draws one set of ``S`` scenario indices and applies it to
+    every series. This preserves the dependence between the series, e.g.
+    two models simulated with common random numbers, so the spread of the
+    *difference* between two series is estimated correctly. It is usually far
+    narrower than the two separate intervals suggest. Equal weights only;
+    uses the same exact top-``M`` shortcut as :func:`bootstrap_tail_statistics`, counting
+    how often each scenario is drawn once per resample.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(n_resamples, n_series, 4)``.
+    """
+    _check_level(alpha)
+    xs = [np.asarray(x, dtype=np.float64).ravel() for x in series]
+    n = xs[0].size
+    if any(x.size != n for x in xs):
+        raise ValueError("all series must have the same number of scenarios")
+    k = int(np.ceil(n * alpha - 1e-9))
+    need = n - k + 1
+    m = min(n, 5 * need + 100)
+    prepared = []
+    for x in xs:
+        top_idx = np.argsort(x, kind="stable")[n - m:]  # scenarios of the M largest losses, ascending
+        prepared.append((x, top_idx, x[top_idx]))
+    out = np.empty((n_resamples, len(xs), 4))
+    for b in range(n_resamples):
+        idx = rng.integers(0, n, size=n)
+        times = np.bincount(idx, minlength=n)  # how often each scenario was drawn: shared by every series
+        for j, (x, top_idx, top) in enumerate(prepared):
+            el = float(times @ x) / n
+            counts = times[top_idx]
+            n_top = int(counts.sum())
+            if n_top < need:
+                out[b, j] = tail_statistics(x[idx], alpha)
+                continue
+            cdf = 1.0 - (n_top - np.cumsum(counts)) / n
+            var = float(top[_var_index(cdf, alpha)])
+            out[b, j] = (el, var, _es_sorted(top, counts / n, cdf, alpha), var - el)
     return out

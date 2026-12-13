@@ -1,0 +1,10 @@
+metric,value,unit
+Sum of stand-alone sector ECs,72.426,EUR M
+"Portfolio EC, one factor (Step 5)",47.863,EUR M
+"Portfolio EC, six sectors (Step 6)",35.426,EUR M
+"Diversification ratio, one factor = portfolio EC / sum of stand-alone ECs",0.661,ratio
+"Diversification ratio, six sectors",0.489,ratio
+"Diversification benefit, one factor (1 - ratio)",33.915,%
+"Diversification benefit, six sectors (1 - ratio)",51.086,%
+Sector diversification: EC Step 5 - EC Step 6,12.436,EUR M
+  as % of Step 5 EC,25.983,%

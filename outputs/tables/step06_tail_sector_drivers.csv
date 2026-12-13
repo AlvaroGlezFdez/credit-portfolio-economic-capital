@@ -1,0 +1,7 @@
+sector,n_loans,ead_share_pct,el_share_pct,step5_mean_economy_y_in_tail,step6_mean_sector_factor_in_tail,step6_share_of_tail_years_with_factor_below_minus_3_pct,step5_share_of_tail_loss_pct,step6_share_of_tail_loss_pct
+Energy,157,20.144,9.551,-3.1716,-2.5208,24.0,19.602,23.0
+Real Estate,286,27.078,38.462,-3.1716,-2.6595,32.7,31.383,36.656
+Retail,182,13.592,18.141,-3.1716,-2.2704,20.2,16.642,14.587
+Manufacturing,275,18.092,17.062,-3.1716,-2.4215,23.4,16.751,15.117
+Transport,163,11.513,11.335,-3.1716,-2.2748,19.8,9.836,7.696
+Technology,143,9.582,5.45,-3.1716,-1.7542,8.7,5.787,2.944
