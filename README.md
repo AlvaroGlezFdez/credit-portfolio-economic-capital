@@ -18,7 +18,8 @@ estimates; optionally, capital-constrained portfolio optimisation.
 | 4 | Where the formula comes from (Vasicek, analytic VaR) | `notebooks/04_vasicek.ipynb` | done |
 | 5 | First Monte Carlo (one factor, granularity) | `notebooks/05_monte_carlo.ipynb` | done |
 | 6 | Sectors do not suffer equally (six correlated sector factors) | `notebooks/06_sectors.ipynb` | done |
-| 7–10 | Sensitivity, allocation, RAROC, stress test | — | to do |
+| 7 | How sensitive is the answer to correlation? | `notebooks/07_sensitivity.ipynb` | done |
+| 8–10 | Concentration and allocation, RAROC, stress test | — | to do |
 | 11 | Extension: t-copula, importance sampling | — | planned |
 
 ## Repository layout
@@ -34,7 +35,8 @@ src/bc4/             the Python package: all logic lives here
     basel.py         Basel IRB risk-weight function, regulatory capital, reconciliation
     vasicek.py       Vasicek one-factor model: conditional PD, default-rate law, ASRF VaR
     simulation.py    Monte Carlo engine: portfolio, factor models (one factor or correlated sectors,
-                     Cholesky), copula, weighted scenarios, cache
+                     Cholesky), copula, weighted scenarios, cache; many models on the same
+                     random numbers (simulate_many)
     risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap, paired bootstrap)
     utils.py         generic helpers (weighted averages, group tables, seeded RNG streams)
     plotting.py      shared figure style and sector colours

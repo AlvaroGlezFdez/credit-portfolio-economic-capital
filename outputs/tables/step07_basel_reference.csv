@@ -1,0 +1,3 @@
+model,run,ead_weighted_mean_basel_rho_pct,simple_mean_basel_rho_pct,ec_eur_m,ec_ci95_low_eur_m,ec_ci95_high_eur_m,ec_of_ead_pct,equivalent_common_rho_pct,equivalent_common_rho_ci95_low_pct,equivalent_common_rho_ci95_high_pct
+one_factor,"Step 5 (one factor, Basel rho)",20.401,20.337,47.863,47.122,48.468,4.64,18.444,18.283,18.599
+six_sectors,"Step 6 (six sectors, Basel rho)",20.401,20.337,35.426,34.912,35.785,3.434,18.08,17.885,18.235

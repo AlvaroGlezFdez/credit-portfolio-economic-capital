@@ -245,3 +245,42 @@ EC is now **89% of the EUR 40 M budget** (Step 5: 120%). The change is far large
 - **Real Estate drives the tail.** In the worst years its factor averages −2.66, the worst of the six; its share of the tail loss rises from 31.4% to 36.7%. Technology, the least correlated sector, contributes 2.9%. In Step 5 the single economy averaged −3.17 in the tail years: no sector needs to be as bad as that, because the bad years are now partly sector crises.
 - **Concentration matters relatively more.** The six large loans' share of the tail loss rises from 29.5% to 38.5%. Their defaults now stand out more, because the rest of the book is better diversified across sectors. Years with 3 or more large-loan defaults are rarer in the tail (8.1% vs 15.2%), since the large loans sit in different sectors.
 - **Diversification.** The sum of stand-alone sector ECs is EUR 72.4 M. The portfolio needs 66% of that with one factor and 49% with six sectors.
+
+## Step 7 — How sensitive is the answer to correlation?
+
+**Headline:** the same simulation as Step 5 (1,000,000 years, the same random numbers), but every loan gets the *same* asset correlation ρ. EC in EUR M, with 95% CIs:
+
+| Common ρ | One factor (statement) | Six sectors (extension) |
+|---|---|---|
+| 8% | 27.95 [27.63, 28.24] | 24.36 [24.11, 24.64] |
+| 12% | 34.80 [34.49, 35.22] | 28.30 [28.00, 28.65] |
+| 16% | 42.83 [42.38, 43.34] | 32.89 [32.54, 33.18] |
+| 18% | 46.90 [46.44, 47.44] | 35.32 [34.84, 35.80] |
+| 24% | 60.43 [59.71, 61.25] | 43.27 [42.62, 43.84] |
+
+**When ρ doubles, EC grows 1.53× (8% → 16%) and 1.74× (12% → 24%)** in the one-factor model. The break-even ρ at which EC reaches the EUR 40 M budget is **14.6% with one factor and 21.7% with six sectors**.
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 7.1 | **Statement setting.** Step 5's one-factor simulation with ρ_i = ρ for every loan, ρ ∈ {8%, 12%, 18%, 24%}. Everything else as in Step 5: S = 1,000,000, blocks of 10,000, estimated PDs, fixed LGD, the same interval methods. | Prescribed. | CONFIRMED |
+| 7.2 | **Common random numbers.** Every run uses Step 5's spawn key (5, 0), so all of them share the same economies Y and the same idiosyncratic draws ε_i as Steps 5 and 6. | Requested. The curves then differ only through ρ, so they are smooth and the ratios between points are precise (paired intervals). | CONFIRMED |
+| 7.3 | **Extension: the same grid in Step 6's six-sector model**, with C unchanged and the common ρ as each loan's loading on its own sector factor. It is labelled "our extension" wherever it appears. | Requested. | CONFIRMED |
+| 7.4 | **Grid: 0% to 30% in steps of 2%** (16 points per model, 32 runs). It contains the statement's four values and 16% (for "ρ doubles": 8% → 16%). The 2% steps are used for the break-even and to draw the curve. Break-even and the "equivalent common ρ" are linear interpolations between adjacent grid points. | 16% is on the grid, so neither doubling ratio needs interpolation. A 2% step leaves an interpolation error well below the Monte Carlo interval of the break-even (±0.2–0.4 pp). | PROPOSED |
+| 7.5 | **Intervals.**<br>• For each run: the methods of Step 5.<br>• **One paired bootstrap** over all 32 runs plus the Basel-ρ runs of Steps 5 and 6: 1,000 resamples, stream (7, 1).<br>• It gives the ES and EC intervals, the intervals of the doubling ratios, the break-even ρ (interpolated in each resample) and the equivalent common ρ. | All runs are on the same scenarios, so one set of resample indices serves all of them, and ratios and crossings get correct intervals. | PROPOSED |
+| 7.6 | **Basel-ρ reference points.** Step 5 (EUR 47.86 M) and Step 6 (EUR 35.43 M) are plotted at the EAD-weighted mean Basel ρ of the book, **20.4%** (simple mean 20.3%). We also report the common ρ that gives the same EC: **18.4%** for Step 5 and **18.1%** for Step 6. | The EAD-weighted mean is the plain summary of "the ρ the book has". The equivalent ρ is lower, because Basel gives the high-PD loans (most of EL) the lowest ρ; the EL-weighted mean ρ is 16.1%. | PROPOSED |
+| 7.7 | **References on the chart:** the Board budget (EUR 40 M) and the Step 3 regulatory capital (EUR 63.5 M), which uses floored PDs and a maturity adjustment, i.e. a different basis. Also shown: the analytic ASRF EC for each common ρ (one factor, infinitely granular). | As requested. The analytic curve shows how much of the Monte Carlo EC is name concentration (see observations). | PROPOSED |
+| 7.8 | **Extra: which input matters most (analytic).** The analytic ASRF EC of the actual book with one input halved or doubled and the others unchanged. Basel ρ is held at its base value when PD changes. Results: PD × 2 → EC × 1.51; LGD × 2 → × 2.00; ρ × 2 → × 2.21. | Not in the brief. It supports the "most dangerous number" answer with a like-for-like comparison, and costs no simulation. | PROPOSED (keep or drop) |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 7.E1 | **`simulation.simulate_many`.** It runs several factor models on the same random numbers in one pass. The idiosyncratic draws (most of the cost) are made once per block; each model draws its factors from copies of the same streams. Only the total loss is kept. **Each row is bit-identical to a separate `simulate` call** (unit-tested). `ENGINE_VERSION` is unchanged. | 32 runs × 1 M years in 373 s, against about 750 s for separate runs. Using threads did not help: the work is memory-bound. |
+| 7.E2 | **Cache** `outputs/cache/step07_common_rho.npz`: total losses only, 32 × 1 M float64, about 256 MB, git-ignored and keyed as in 5.E3. The Basel-ρ runs come from the Step 5 and Step 6 caches. `--force-simulation` re-simulates the grid only, not those runs, because Steps 5 and 6 already re-simulate them in a full run. | Step 7 takes about 2.5 min when the cache is reused (the paired bootstrap over 34 series, about 2 min, is memory-bound) and about 8.5 min cold. |
+| 7.E3 | **Paired bootstrap:** the resample counts are converted to float64 once per resample, so each series' EL is a BLAS dot product. The results are bit-identical; Step 6's outputs are unchanged. | About 4× faster per series. |
+
+### Observations to carry into later steps (no decision taken yet)
+
+- **The budget holds only at low correlations.** With one factor, EC stays within EUR 40 M only if the common ρ is below 14.6% [14.4%, 14.8%], well below the book's Basel ρ (EAD-weighted 20.4%; equivalent common ρ 18.4%). With six sectors the limit is 21.7% [21.2%, 21.9%], about 3.6 pp above the equivalent common ρ of Step 6 (18.1%).
+- **Name concentration damps the doubling ratio.** At ρ = 0 the simulated EC is still EUR 18.6 M, which is pure name concentration (the six large loans); it does not grow with ρ. The analytic, infinitely granular EC has no such floor, so its doubling ratios are higher: 1.89× and 1.99×, against 1.53× and 1.74× simulated. As ρ grows, correlation dominates: the gap between the simulated and analytic EC narrows from EUR 6.5 M at ρ = 12% to EUR 3.4 M at 30%.
+- **EL does not move:** EUR 4.494–4.507 M across all 32 runs, every one within its 95% interval of the analytic EUR 4.498 M (largest deviation 1.2 standard errors).

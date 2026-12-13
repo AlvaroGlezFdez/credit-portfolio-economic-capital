@@ -268,7 +268,8 @@ def bootstrap_tail_statistics_paired(
     out = np.empty((n_resamples, len(xs), 4))
     for b in range(n_resamples):
         idx = rng.integers(0, n, size=n)
-        times = np.bincount(idx, minlength=n)  # how often each scenario was drawn: shared by every series
+        # how often each scenario was drawn, shared by every series; float64 so that EL is a plain BLAS dot product
+        times = np.bincount(idx, minlength=n).astype(np.float64)
         for j, (x, top_idx, top) in enumerate(prepared):
             el = float(times @ x) / n
             counts = times[top_idx]

@@ -44,6 +44,7 @@ default indicators.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import time
@@ -593,6 +594,169 @@ def simulate_cached(
         if cached.meta.get("key") == key:
             return cached, True
     result = simulate(portfolio, factor_model, copula, n_scenarios, spawn_key, block_size, seed, group_codes, track)
+    if write:
+        result.save(cache_path)
+    return result, False
+
+
+# ---------------------------------------------------------------------------
+# Many factor models on the same scenarios (sensitivity studies)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class MultiModelLosses:
+    """Total loss per scenario of several factor models simulated on the same random numbers.
+
+    Attributes
+    ----------
+    total_loss : numpy.ndarray
+        Shape ``(n_models, S)``; row ``k`` equals
+        ``simulate(portfolio, factor_models[k], ...).total_loss`` bit for bit.
+    model_names : tuple of str
+        One label per row.
+    meta : dict
+        Settings, fingerprint (``key``) and runtime.
+    """
+
+    total_loss: FloatArray
+    model_names: tuple[str, ...]
+    meta: dict[str, object] = field(default_factory=dict)
+
+    @property
+    def n_scenarios(self) -> int:
+        """Number of scenarios ``S``."""
+        return int(self.total_loss.shape[1])
+
+    def save(self, path: Path) -> Path:
+        """Write to an uncompressed ``.npz``."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(path, total_loss=self.total_loss, model_names=np.array(self.model_names),
+                 meta_json=np.array(json.dumps(self.meta)))
+        return path
+
+    @classmethod
+    def load(cls, path: Path) -> MultiModelLosses:
+        """Read a result written by :meth:`save`."""
+        with np.load(path, allow_pickle=False) as z:
+            return cls(total_loss=z["total_loss"], model_names=tuple(str(m) for m in z["model_names"]),
+                       meta=json.loads(str(z["meta_json"])))
+
+
+def multi_model_key(
+    portfolio: SimulationPortfolio,
+    factor_models: Sequence[FactorModel],
+    copula: DependenceModel,
+    n_scenarios: int,
+    block_size: int,
+    spawn_key: Sequence[int],
+    seed: int = config.SEED,
+) -> str:
+    """Fingerprint of everything that determines :func:`simulate_many`'s output (cache key)."""
+    parts = [ENGINE_VERSION, "total-loss-only", portfolio.fingerprint(), [fm.fingerprint() for fm in factor_models],
+             copula.name, n_scenarios, block_size, tuple(spawn_key), seed]
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
+def simulate_many(
+    portfolio: SimulationPortfolio,
+    factor_models: Sequence[FactorModel],
+    copula: DependenceModel,
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+    model_names: Sequence[str] | None = None,
+) -> MultiModelLosses:
+    """Total losses of several factor models on the *same* random numbers, in one pass.
+
+    Equivalent to calling :func:`simulate` once per model with the same
+    ``spawn_key`` and keeping ``total_loss``: every row is bit-identical to
+    that call (unit-tested). The idiosyncratic draws, by far the most expensive
+    part, are made once per block and shared by every model; each model's
+    factor draws come from copies of the same streams. Only the total loss is
+    kept, so memory is ``8 x n_models x S`` bytes.
+    """
+    n = portfolio.n_loans
+    if not factor_models:
+        raise ValueError("at least one factor model is required")
+    if any(fm.loadings.shape[0] != n for fm in factor_models):
+        raise ValueError("every factor model must have one row of loadings per loan")
+    if n_scenarios < 1 or block_size < 1:
+        raise ValueError("n_scenarios and block_size must be positive")
+    names = tuple(model_names) if model_names is not None else tuple(fm.name for fm in factor_models)
+    if len(names) != len(factor_models):
+        raise ValueError("one name per factor model")
+    t0 = time.perf_counter()
+    streams = {piece: np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, piece)))
+               for piece in (_FACTOR_STREAM, _MIXING_STREAM, _IDIOSYNCRATIC_STREAM)}
+    k_max = max(fm.n_factors for fm in factor_models)
+    factor_streams = [streams[_FACTOR_STREAM]] + [
+        np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, _FACTOR_STREAM, j)))
+        for j in range(1, k_max)]
+    prepared = [(fm, fm.loadings.astype(np.float32), fm.idiosyncratic_weight.astype(np.float32)) for fm in factor_models]
+    thr = copula.thresholds(portfolio.pd).astype(np.float32)
+    exposure = portfolio.exposure
+    n_sec = len(portfolio.sector_names)
+    total = np.empty((len(factor_models), n_scenarios))
+    work = np.empty((min(block_size, n_scenarios), n), dtype=np.float32)
+
+    for start in range(0, n_scenarios, block_size):
+        b = min(block_size, n_scenarios - start)
+        sl = slice(start, start + b)
+        advanced: dict[int, np.random.Generator] = {}
+        drawn = []
+        for fm, _, _ in prepared:  # every model sees the same factor numbers as in a separate run
+            rngs = [copy.deepcopy(g) for g in factor_streams[:fm.n_factors]]
+            drawn.append(copula.draw_factors(rngs, b, fm))
+            advanced.update(enumerate(rngs))
+        factor_streams = [advanced.get(j, g) for j, g in enumerate(factor_streams)]
+        mixing = copula.draw_mixing(streams[_MIXING_STREAM], b)
+        eps = copula.draw_idiosyncratic(streams[_IDIOSYNCRATIC_STREAM], b, n)
+        for m, ((_, beta, idio_w), z) in enumerate(zip(prepared, drawn, strict=True)):
+            a = np.multiply(eps, idio_w, out=work[:b])  # same float32 operations as simulate()
+            a += z.astype(np.float32) @ beta.T
+            if mixing is not None:
+                a /= np.sqrt(mixing).astype(np.float32)[:, None]
+            rows, cols = np.nonzero(a < thr)
+            sector_loss = np.bincount(rows * n_sec + portfolio.sector[cols], weights=exposure[cols],
+                                      minlength=b * n_sec).reshape(b, n_sec)
+            total[m, sl] = sector_loss.sum(axis=1)
+
+    meta: dict[str, object] = {
+        "engine_version": ENGINE_VERSION, "n_scenarios": n_scenarios, "block_size": block_size, "seed": seed,
+        "spawn_key": list(spawn_key), "copula": copula.name, "n_loans": n,
+        "runtime_seconds": round(time.perf_counter() - t0, 2),
+        "key": multi_model_key(portfolio, factor_models, copula, n_scenarios, block_size, spawn_key, seed),
+    }
+    return MultiModelLosses(total_loss=total, model_names=names, meta=meta)
+
+
+def simulate_many_cached(
+    cache_path: Path,
+    portfolio: SimulationPortfolio,
+    factor_models: Sequence[FactorModel],
+    copula: DependenceModel,
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+    model_names: Sequence[str] | None = None,
+    force: bool = False,
+    write: bool = True,
+) -> tuple[MultiModelLosses, bool]:
+    """Reuse ``cache_path`` if its key matches; otherwise run :func:`simulate_many`.
+
+    Returns
+    -------
+    (result, from_cache)
+    """
+    key = multi_model_key(portfolio, factor_models, copula, n_scenarios, block_size, spawn_key, seed)
+    if not force and cache_path.is_file():
+        cached = MultiModelLosses.load(cache_path)
+        if cached.meta.get("key") == key:
+            return cached, True
+    result = simulate_many(portfolio, factor_models, copula, n_scenarios, spawn_key, block_size, seed, model_names)
     if write:
         result.save(cache_path)
     return result, False

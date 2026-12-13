@@ -6,6 +6,6 @@ Dependence model,gaussian,-
 Factor model,single factor (Basel rho),-
 "Loans, actual book",1206,count
 "Loans, granular book",1800,count
-"Simulation runtime, actual book",23.98,seconds
+"Simulation runtime, actual book",27.56,seconds
 "Simulation runtime, granular book",35.97,seconds
 "Bootstrap resamples (ES, EC)",1000,count

@@ -161,3 +161,31 @@ def test_step06_sectors_small_run() -> None:
         sa.drop("Sum of sectors")["step6_standalone_ec_eur"].sum())
     assert t["implied_correlation_summary"].set_index("pairs").loc["Same sector", "six_over_one_factor_ratio"] \
         == pytest.approx(1.0)
+
+
+def test_step07_sensitivity_small_run() -> None:
+    """Step 7 logic on the real book: 20,000 scenarios and a reduced rho grid (no cache written)."""
+    import numpy as np
+
+    from bc4 import risk_measures as rm
+    from bc4.steps import step07_sensitivity as s7
+
+    data = load_data()
+    rhos = (0.0, 0.08, 0.12, 0.16, 0.24)
+    runs, cached = s7.run_simulations(data, write_cache=False, n_scenarios=20_000, rhos=rhos)
+    assert not cached["common_rho_grid"]
+    assert runs.grid.total_loss.shape == (2 * len(rhos), 20_000)
+    # rho = 0: no systematic factor, so both models give the same losses
+    np.testing.assert_array_equal(runs.losses("one_factor", 0.0), runs.losses("six_sectors", 0.0))
+    series = [*runs.grid.total_loss, runs.basel["one_factor"], runs.basel["six_sectors"]]
+    paired = rm.bootstrap_tail_statistics_paired(series, 0.999, 20, np.random.default_rng(0))
+    t = s7.compute_tables(data, runs, paired)
+    res = t["results_by_rho"]
+    for m in s7.MODELS:
+        ec = res.loc[res["model"] == m, "ec_eur"].to_numpy()
+        assert ec[-1] > ec[1]  # 24% vs 8%
+    assert t["el_invariance"]["analytic_inside_ci95"].all()
+    d = t["doubling_ratios"]
+    assert set(zip(d["rho_from_pct"], d["rho_to_pct"])) == {(8.0, 16.0), (12.0, 24.0)}
+    assert (t["input_doubling_analytic"].set_index("scenario").loc["LGD x 2", "ec_ratio_to_base_x"]
+            == pytest.approx(2.0))

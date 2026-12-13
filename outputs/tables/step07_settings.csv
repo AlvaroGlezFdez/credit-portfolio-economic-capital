@@ -1,0 +1,11 @@
+metric,value,unit
+Scenarios (simulated years) per run,1000000,count
+Block size,10000,scenarios
+Seed and spawn key,"SEED=20261212, key=(5, 0) (same as Steps 5 and 6)",-
+Common rho grid,"0%, 2%, 4%, 6%, 8%, 10%, 12%, 14%, 16%, 18%, 20%, 22%, 24%, 26%, 28%, 30%",-
+Models,one factor (statement); six correlated sector factors with C of Step 6 (extension),-
+Shared by every run (common random numbers),every idiosyncratic eps_i and the first factor normal u_1 (= Step 5's Y); u_2..u_6 shared by the six-sector runs,-
+Runs,32,count
+"Simulation runtime, whole grid",373.09,seconds
+Bootstrap resamples (paired across all runs),1000,count
+Break-even and equivalent rho,linear interpolation of EC between adjacent grid points,-

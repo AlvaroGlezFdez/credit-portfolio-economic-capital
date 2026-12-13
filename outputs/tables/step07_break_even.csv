@@ -1,0 +1,3 @@
+model,budget_eur_m,break_even_rho_pct,ci95_low_pct,ci95_high_pct,resamples_without_crossing,bracket_low_rho_pct,bracket_high_rho_pct,ec_at_bracket_low_eur_m,ec_at_bracket_high_eur_m
+one_factor,40.0,14.616,14.385,14.837,0,14.0,16.0,38.742,42.829
+six_sectors,40.0,21.65,21.243,21.932,0,20.0,22.0,37.901,40.445
