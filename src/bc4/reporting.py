@@ -19,6 +19,15 @@ DEFAULT_DECIMALS: int = 4
 MIXED_DECIMALS: int = 3
 
 
+def metric_table(rows: list[tuple[str, float | int | str, str]]) -> pd.DataFrame:
+    """Long headline table with columns ``metric``, ``value``, ``unit``.
+
+    ``value`` is kept as ``object`` so integers stay integers and floats are
+    rounded to :data:`MIXED_DECIMALS` on output, even when no value is text.
+    """
+    return pd.DataFrame(rows, columns=["metric", "value", "unit"], dtype=object)
+
+
 def to_report_units(df: pd.DataFrame, round_values: bool = True, eur_in_millions: bool = True) -> pd.DataFrame:
     """Return a copy with EUR columns in EUR M and floats rounded.
 
@@ -52,7 +61,9 @@ def to_report_units(df: pd.DataFrame, round_values: bool = True, eur_in_millions
                 out[c] = out[c].round(DECIMALS[suffix] if suffix else DEFAULT_DECIMALS)
             elif out[c].dtype == object:
                 # Mixed columns (e.g. a long "metric / value / unit" table)
-                out[c] = out[c].map(lambda v: round(v, MIXED_DECIMALS) if isinstance(v, float) else v)
+                # (built explicitly as object: Series.map would re-infer float64 and turn ints into floats)
+                out[c] = pd.Series([round(v, MIXED_DECIMALS) if isinstance(v, float) else v for v in out[c]],
+                                   index=out.index, dtype=object)
     return out
 
 

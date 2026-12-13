@@ -1,0 +1,17 @@
+metric,value,unit
+Total EAD,1031.533,EUR M
+Total RWA,794.314,EUR M
+RWA density (RWA / EAD),77.003,%
+Regulatory capital (8% x RWA),63.545,EUR M
+Regulatory capital as % of EAD (average K),6.16,%
+"Expected loss (Step 2, estimated PDs)",4.498,EUR M
+Regulatory capital / expected loss,14.127,x
+Board capital budget,40.0,EUR M
+Regulatory capital as % of Board budget,158.863,%
+Regulatory capital minus Board budget,23.545,EUR M
+"Regulatory capital, case-statement assumptions",65.52,EUR M
+Headline minus case-statement capital,-1.975,EUR M
+Loans below the 0.05% PD floor,70,count
+  their EAD,50.406,EUR M
+"Loans with maturity outside [1, 5] years",114,count
+  their EAD,141.708,EUR M

@@ -1,0 +1,5 @@
+scenario,pd_floor_pct,maturity_bounds,loans_affected,ead_affected_eur_m,rwa_eur_m,rwa_density_pct,capital_eur_m,change_vs_statement_eur_m,change_vs_statement_pct
+"(a) Case statement: PD floor 0.03%, M as given",0.03,none,0,0.0,818.997,79.396,65.52,0.0,0.0
+(b) PD floor 0.05% only,0.05,none,70,50.406,821.931,79.681,65.754,0.235,0.358
+"(c) Maturity bounds [1, 5] only",0.03,"[1, 5]",114,141.708,791.404,76.721,63.312,-2.207,-3.369
+"(d) Headline: PD floor 0.05%, M bounded to [1, 5]",0.05,"[1, 5]",181,190.971,794.314,77.003,63.545,-1.975,-3.014

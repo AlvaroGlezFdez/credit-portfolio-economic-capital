@@ -29,9 +29,6 @@ STEP: str = "step02"
 #: Tables saved with amounts in EUR (not EUR M) because they are loan level.
 EUR_PRECISION_TABLES: frozenset[str] = frozenset({"loan_el"})
 
-#: Fill for the EAD-share reference bars in paired-bar charts.
-EAD_REFERENCE_COLOR: str = "#d4d4d4"
-
 
 @dataclass
 class Step02Results:
@@ -139,34 +136,15 @@ def fig_el_by_sector(el_sector: pd.DataFrame) -> Figure:
     return fig
 
 
-def _paired_share_bars(ax: plt.Axes, labels: list[str], ead_share: np.ndarray, el_share: np.ndarray,
-                       el_colors: list[str], ratio: np.ndarray) -> None:
-    """Grouped horizontal bars: share of EAD (grey) vs share of EL (coloured), with ratio labels."""
-    y = np.arange(len(labels))
-    h = 0.38
-    ax.barh(y + h / 2, ead_share, height=h, color=EAD_REFERENCE_COLOR, label="Share of total EAD")
-    bars = ax.barh(y - h / 2, el_share, height=h, color=el_colors)
-    for rect_ead, rect_el, s_ead, s_el, r in zip(ax.containers[0], bars, ead_share, el_share, ratio):
-        ax.annotate(f"{s_ead:.1f}%", xy=(rect_ead.get_width(), rect_ead.get_y() + h / 2), xytext=(3, 0),
-                    textcoords="offset points", va="center", fontsize=8, color=plotting.TEXT_SECONDARY)
-        ax.annotate(f"{s_el:.1f}%  (x{r:.2f})", xy=(rect_el.get_width(), rect_el.get_y() + h / 2), xytext=(3, 0),
-                    textcoords="offset points", va="center", fontsize=9, color=plotting.TEXT_PRIMARY,
-                    fontweight="bold" if r > 1 else "normal")
-    ax.set_yticks(y, labels)
-    ax.grid(axis="y", visible=False)
-    ax.xaxis.set_major_formatter(plotting.percent_formatter())
-    ax.margins(x=0.22)
-
-
 def fig_el_vs_ead_share(el_sector: pd.DataFrame) -> Figure:
     """Share of EAD vs share of EL by sector; ratio > 1 = loses more than its size suggests."""
     tbl = el_sector.drop(index="Portfolio").sort_values("el_to_ead_share_ratio")
     fig, ax = plt.subplots(figsize=(9.5, 5.6))
-    _paired_share_bars(ax, list(tbl.index), tbl["ead_share_pct"].to_numpy(), tbl["el_share_pct"].to_numpy(),
+    plotting.paired_share_bars(ax, list(tbl.index), tbl["ead_share_pct"].to_numpy(), tbl["el_share_pct"].to_numpy(),
                        [plotting.sector_color(s) for s in tbl.index], tbl["el_to_ead_share_ratio"].to_numpy())
     ax.set_xlabel("Share of portfolio total (%)")
     ax.set_title("Who loses more than its size suggests? Share of EL vs share of EAD")
-    ax.legend(handles=[Patch(color=EAD_REFERENCE_COLOR, label="Share of total EAD"),
+    ax.legend(handles=[Patch(color=plotting.EAD_REFERENCE_COLOR, label="Share of total EAD"),
                        Patch(color=plotting.NEUTRAL, label="Share of total EL (sector colour);\n(x ratio) = EL share / EAD share")],
               loc="lower right")
     plotting.add_source_note(fig)
@@ -177,12 +155,12 @@ def fig_el_by_grade(el_grade: pd.DataFrame) -> Figure:
     """Share of EAD vs share of EL by rating grade."""
     tbl = el_grade.drop(index="Portfolio").iloc[::-1]  # grade 1 on top
     fig, ax = plt.subplots(figsize=(9.5, 5.6))
-    _paired_share_bars(ax, [f"Grade {g}  (PD {p:g}%)" for g, p in zip(tbl.index, tbl["pd_ead_weighted_pct"])],
+    plotting.paired_share_bars(ax, [f"Grade {g}  (PD {p:g}%)" for g, p in zip(tbl.index, tbl["pd_ead_weighted_pct"])],
                        tbl["ead_share_pct"].to_numpy(), tbl["el_share_pct"].to_numpy(),
                        [plotting.NEUTRAL] * len(tbl), tbl["el_to_ead_share_ratio"].to_numpy())
     ax.set_xlabel("Share of portfolio total (%)")
     ax.set_title("Expected loss is driven by the weaker grades: share of EL vs share of EAD")
-    ax.legend(handles=[Patch(color=EAD_REFERENCE_COLOR, label="Share of total EAD"),
+    ax.legend(handles=[Patch(color=plotting.EAD_REFERENCE_COLOR, label="Share of total EAD"),
                        Patch(color=plotting.NEUTRAL, label="Share of total EL;  (x ratio) = EL share / EAD share")],
               loc="upper right")
     plotting.add_source_note(fig)

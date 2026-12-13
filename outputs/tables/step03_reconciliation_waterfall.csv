@@ -1,0 +1,6 @@
+step,amount_eur_m,cumulative_eur_m
+"Capital, case-statement assumptions (a)",65.52,65.52
++ PD floor 0.03% -> 0.05% (b - a),0.235,65.754
+"+ Maturity bounded to [1, 5] years (c - a)",-2.207,63.547
++ Interaction (loans hit by both),-0.002,63.545
+"Capital, headline assumptions (d)",63.545,63.545

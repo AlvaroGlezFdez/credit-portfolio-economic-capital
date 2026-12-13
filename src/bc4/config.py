@@ -59,6 +59,19 @@ REGULATORY_PD_FLOOR: Final[float] = 0.0005
 #: reconciliation line in Step 3 and as the Step 1 data-quality reference.
 STATEMENT_PD_FLOOR: Final[float] = 0.0003
 
+#: Confidence level of the IRB risk-weight function (CRE31). Fixed by the
+#: regulation, independently of the bank's own policy level (POLICY), even
+#: though both are 99.9% here.
+REGULATORY_CONFIDENCE_LEVEL: Final[float] = 0.999
+
+#: Bounds on effective maturity M in the IRB formula (CRE32): M_reg = min(max(M, 1), 5).
+MATURITY_FLOOR_YEARS: Final[float] = 1.0
+MATURITY_CAP_YEARS: Final[float] = 5.0
+
+#: Minimum capital ratio: regulatory capital = 8% x RWA; RWA = 12.5 x K x EAD.
+MIN_CAPITAL_RATIO: Final[float] = 0.08
+RWA_MULTIPLIER: Final[float] = 12.5
+
 # ---------------------------------------------------------------------------
 # Reproducibility
 # ---------------------------------------------------------------------------

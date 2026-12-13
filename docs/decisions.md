@@ -98,3 +98,31 @@ Nothing is implemented yet.
 | 2.E1 | **Module split.** `expected_loss.py` holds EL and its aggregations. `economics.py` holds spread income, operating cost and net income. `utils.py` holds generic helpers (weighted average, group-by with a total row). `portfolio.py` (Step 1) now imports these instead of defining its own `expected_loss`, so EL and spread income are each defined exactly once. | Small modules named for what Step 9 / Step 10 will import (`from bc4.economics import net_income`). Every function takes any loan DataFrame, so stressed copies (PD multipliers, Step 10) go through the same code. A test checks this. |
 | 2.E2 | **The loan-level table `step02_loan_el.csv` is saved in EUR** (cents), not EUR M (`save_table(..., eur_in_millions=False)`). | In EUR M, the smallest loan-level ELs would round to zero. |
 | 2.E3 | **Only `pipeline.py` writes `outputs/`; notebooks call `run(save=False)`.** | The inline (notebook) and Agg (pipeline) renderers produce slightly different PNGs, so outputs depended on which ran last. Step 1 figures in `outputs/figures/` are now the pipeline renders (one-time diff vs the Step 1 commit; same content). |
+
+---
+
+## Step 3 — The regulator's cushion (Basel IRB formula)
+
+**Headline:** RWA EUR 794.3 M (density 77.0%), regulatory capital **EUR 63.55 M** (6.16% of EAD).
+Under the case statement's assumptions it would be EUR 65.52 M.
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 3.1 | **PD floor 0.05%** in all regulatory calculations: `PD_reg = max(PD, 0.0005)` is used everywhere PD enters the formula (w, ρ, b, N⁻¹(PD) and the PD·LGD term). Expected loss elsewhere keeps the estimated PD. Affects the 70 grade-1 loans (EUR 50.4 M): +EUR 0.23 M of capital. | Finalised Basel III / CRR3 for corporates (decision 1.6). | CONFIRMED |
+| 3.2 | **Effective maturity bounded to [1, 5] years**: `M_reg = min(max(M, 1), 5)`. Affects the 114 seven-year loans (EUR 141.7 M); no loan is below 1 year. −EUR 2.21 M of capital. | Basel IRB framework (CRE32). The statement's formula has no bounds. | CONFIRMED |
+| 3.3 | **No 1.06 scaling factor.** | Removed in finalised Basel III; the statement's formula does not include it. | CONFIRMED |
+| 3.4 | **No SME firm-size adjustment.** | No turnover data; the statement's formula does not include it. | CONFIRMED |
+| 3.5 | **Confidence level** = `config.REGULATORY_CONFIDENCE_LEVEL` (99.9%), a constant separate from `POLICY.confidence_level` (also 99.9%). | The regulatory 99.9% is fixed by the regulation. If the bank later changed its own economic-capital confidence level, regulatory capital must not move. Same value today, so no numerical effect. | PROPOSED |
+| 3.6 | **The data's `maturity` (contractual years to repayment) is used as the effective maturity M.** | No cash-flow schedule is available. Basel's effective maturity is the cash-flow-weighted average life, which is *shorter* than the contractual maturity for amortising loans. Our M (and capital) is therefore conservative if loans amortise. | PROPOSED |
+| 3.7 | **All loans are treated as ordinary corporate exposures** under the corporate risk-weight function. This includes the Real Estate sector: no specialised-lending (income-producing real estate) slotting, no large-corporate correlation multiplier. LGDs are taken as given in the data. | The statement prescribes this formula for every loan, and the data have no information to classify exposures otherwise. Under CRR3, some Real Estate loans could fall under specialised lending, and large corporates under F-IRB with supervisory LGDs. | PROPOSED |
+| 3.8 | **"Regulatory capital" = Pillar 1 minimum, 8% × RWA**, with no capital buffers (conservation, countercyclical, systemic) and no Pillar 2 add-on. This is the figure compared with the EUR 40 M Board budget. | As defined in the statement. The real requirement including buffers would be higher, so the budget shortfall (EUR 23.5 M) is a lower bound. | PROPOSED |
+| 3.9 | **Reconciliation waterfall**: statement assumptions (a) → + PD floor effect (b − a) → + maturity effect (c − a) → + interaction (d − b − c + a) → headline (d). Each effect is measured one at a time from the statement baseline; the interaction closes the bridge exactly (−EUR 0.002 M, 3 loans hit by both). | An order-independent decomposition. | PROPOSED |
+| 3.10 | **K anatomy** uses representative loans per grade (grade PD, LGD 45%, M = 2.5, EUR 1 M), plus the statement's example and two actual loans (P0001, and the largest loan P0093). | Makes the grades comparable; the actual loans tie the table to the book. | PROPOSED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 3.E1 | `basel.py`: the formula primitives (`asset_correlation`, `maturity_adjustment`, `conditional_pd`, `stressed_pd`, `capital_k`, …) are vectorised and apply **no** floors or bounds. The regulatory treatment is an `IRBAssumptions` object (PD floor, maturity bounds, confidence level) with presets `HEADLINE`, `STATEMENT`, `FLOOR_ONLY`, `MATURITY_ONLY`. | One code path produces the headline, the reconciliation and (Step 10) stressed PDs. `conditional_pd(pd, rho, y)` is the general Vasicek conditional PD that Step 4 will reuse. |
+| 3.E2 | Loan-level regulatory capital is kept in `step03_loan_capital.csv` (in EUR) and is available in code as `basel.irb_capital(loans)`, for Step 9 (RAROC on regulatory capital). | Requested reuse. |
+| 3.E3 | Shared helpers: `plotting.paired_share_bars` (moved out of Step 2, used again here), `reporting.metric_table`. `plotting.percent_formatter` now drops trailing zeros instead of rounding to whole percent; it previously labelled a 2.5% tick as "2%". Step 1–2 outputs are byte-identical after these changes. | No duplicated chart code; correct axis labels. |

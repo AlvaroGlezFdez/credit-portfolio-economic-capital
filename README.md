@@ -14,7 +14,8 @@ estimates; optionally, capital-constrained portfolio optimisation.
 |---|---|---|---|
 | 1 | First look at the data | `notebooks/01_portfolio.ipynb` | done |
 | 2 | Expected loss | `notebooks/02_expected_loss.ipynb` | done |
-| 3–10 | Basel capital, Vasicek, Monte Carlo, sectors, sensitivity, allocation, RAROC, stress test | — | to do |
+| 3 | Regulatory capital (Basel IRB) | `notebooks/03_regulatory_capital.ipynb` | done |
+| 4–10 | Vasicek, Monte Carlo, sectors, sensitivity, allocation, RAROC, stress test | — | to do |
 | 11 | Extension: t-copula, importance sampling | — | planned |
 
 ## Repository layout
@@ -27,6 +28,7 @@ src/bc4/             the Python package: all logic lives here
     portfolio.py     descriptive analytics of the loan book (Step 1)
     expected_loss.py expected loss: loan level, by group, decomposition
     economics.py     spread income, operating cost, net income (reused in RAROC)
+    basel.py         Basel IRB risk-weight function, regulatory capital, reconciliation
     utils.py         generic helpers (weighted averages, group tables)
     plotting.py      shared figure style and sector colours
     reporting.py     unit conversion and table saving

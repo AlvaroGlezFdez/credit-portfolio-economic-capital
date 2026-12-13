@@ -19,7 +19,7 @@ matplotlib.use("Agg")  # headless: figures are written to disk only
 
 from bc4 import config  # noqa: E402
 from bc4.data import load_data, verify_raw_checksums  # noqa: E402
-from bc4.steps import step01_portfolio, step02_expected_loss  # noqa: E402
+from bc4.steps import step01_portfolio, step02_expected_loss, step03_regulatory_capital  # noqa: E402
 
 LOG = logging.getLogger("bc4.pipeline")
 
@@ -27,6 +27,7 @@ LOG = logging.getLogger("bc4.pipeline")
 STEPS: dict[int, Callable[..., object]] = {
     1: step01_portfolio.run,
     2: step02_expected_loss.run,
+    3: step03_regulatory_capital.run,
 }
 
 

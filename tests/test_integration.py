@@ -58,3 +58,23 @@ def test_total_el_reconciles_with_step01() -> None:
     assert expected_loss(data.loans).sum() == pytest.approx(step2_total_eur, rel=1e-12)
     headline = res.tables["headline"].set_index("metric")["value"]
     assert headline["Reconciliation difference (Step 2 - Step 1)"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_step03_regulatory_capital() -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from bc4 import basel as bs
+    from bc4.steps import step03_regulatory_capital
+
+    data = load_data()
+    res = step03_regulatory_capital.run(data=data, save=False, close_figures=True)
+    by_sector = res.tables["capital_by_sector"]
+    total = bs.total_capital(data.loans)
+    assert by_sector.drop(index="Portfolio")["capital_eur"].sum() == pytest.approx(total)
+    assert res.tables["loan_capital"]["capital_eur"].sum() == pytest.approx(total)
+    wf = res.tables["reconciliation_waterfall"]["amount_eur"].to_numpy()
+    assert wf[:4].sum() == pytest.approx(wf[4])
+    # 70 grade-1 loans below the 0.05% floor, 114 loans at 7 years; 3 loans are both (70 + 114 - 3 = 181)
+    sc = res.tables["reconciliation_scenarios"]
+    assert sc["loans_affected"].tolist() == [0, 70, 114, 181]

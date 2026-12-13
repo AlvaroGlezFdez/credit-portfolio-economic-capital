@@ -18,10 +18,11 @@ from pathlib import Path
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, PercentFormatter
+from matplotlib.ticker import FuncFormatter
 
 from bc4 import config
 
@@ -40,6 +41,9 @@ TEXT_SECONDARY: str = "#666666"
 NEUTRAL: str = "#4d4d4d"
 NEUTRAL_LIGHT: str = "#b3b3b3"
 GRID: str = "#e6e6e6"
+
+#: Fill for the EAD-share reference bars in paired-bar charts.
+EAD_REFERENCE_COLOR: str = "#d4d4d4"
 
 #: Single-hue (blue) sequential ramp for magnitudes (heatmaps).
 SEQUENTIAL_CMAP: LinearSegmentedColormap = LinearSegmentedColormap.from_list(
@@ -121,9 +125,19 @@ def eur_m_formatter(max_decimals: int = 2) -> FuncFormatter:
     return FuncFormatter(_fmt)
 
 
-def percent_formatter(decimals: int = 0) -> PercentFormatter:
-    """Tick formatter for axes whose data are already in percent (0-100)."""
-    return PercentFormatter(xmax=100.0, decimals=decimals)
+def percent_formatter(max_decimals: int = 1) -> FuncFormatter:
+    """Tick formatter for axes whose data are already in percent (0-100).
+
+    Uses up to ``max_decimals`` decimals and drops trailing zeros, so a tick
+    at 2.5 reads "2.5%" rather than a misleading rounded "2%".
+    """
+
+    def _fmt(v: float, _pos: int) -> str:
+        text = f"{v:,.{max_decimals}f}"
+        text = text.rstrip("0").rstrip(".") if "." in text else text
+        return f"{text}%"
+
+    return FuncFormatter(_fmt)
 
 
 def add_source_note(fig: Figure, text: str = "Source: Banco Meridian loan book (portfolio_data.csv); own calculations.") -> None:
@@ -145,6 +159,49 @@ def label_bars(ax: Axes, labels: list[str], horizontal: bool = True, pad: float 
         ax.margins(x=0.18)
     else:
         ax.margins(y=0.15)
+
+
+def paired_share_bars(
+    ax: Axes,
+    labels: list[str],
+    ead_share: np.ndarray,
+    other_share: np.ndarray,
+    other_colors: list[str],
+    ratio: np.ndarray,
+) -> None:
+    """Grouped horizontal bars: share of EAD (grey reference) vs share of another total.
+
+    Used for "share of EL vs share of EAD" (Step 2) and "share of capital vs
+    share of EAD" (Step 3). Each coloured bar is labelled with its share and
+    the ratio ``other_share / ead_share`` (bold when above 1).
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Target axes.
+    labels : list[str]
+        Row labels (top row = last element, as in ``barh``).
+    ead_share, other_share : numpy.ndarray
+        Shares in percent (0-100).
+    other_colors : list[str]
+        Fill of each coloured bar (e.g. sector colours).
+    ratio : numpy.ndarray
+        ``other_share / ead_share``.
+    """
+    y = np.arange(len(labels))
+    h = 0.38
+    ref = ax.barh(y + h / 2, ead_share, height=h, color=EAD_REFERENCE_COLOR, label="Share of total EAD")
+    bars = ax.barh(y - h / 2, other_share, height=h, color=other_colors)
+    for rect_ead, rect_other, s_ead, s_other, r in zip(ref, bars, ead_share, other_share, ratio):
+        ax.annotate(f"{s_ead:.1f}%", xy=(rect_ead.get_width(), rect_ead.get_y() + h / 2), xytext=(3, 0),
+                    textcoords="offset points", va="center", fontsize=8, color=TEXT_SECONDARY)
+        ax.annotate(f"{s_other:.1f}%  (x{r:.2f})", xy=(rect_other.get_width(), rect_other.get_y() + h / 2),
+                    xytext=(3, 0), textcoords="offset points", va="center", fontsize=9, color=TEXT_PRIMARY,
+                    fontweight="bold" if r > 1 else "normal")
+    ax.set_yticks(y, labels)
+    ax.grid(axis="y", visible=False)
+    ax.xaxis.set_major_formatter(percent_formatter())
+    ax.margins(x=0.22)
 
 
 # ---------------------------------------------------------------------------
