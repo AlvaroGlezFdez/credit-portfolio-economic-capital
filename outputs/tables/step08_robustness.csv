@@ -1,0 +1,7 @@
+sector,n_loans,ead_eur_m,ead_share_pct,six_sectors_0_1pct_ec_share_pct,six_sectors_0_1pct_ci95_low_pct,six_sectors_0_1pct_ci95_high_pct,six_sectors_0_5pct_ec_share_pct,six_sectors_0_5pct_ci95_low_pct,six_sectors_0_5pct_ci95_high_pct,one_factor_0_1pct_ec_share_pct,one_factor_0_1pct_ci95_low_pct,one_factor_0_1pct_ci95_high_pct,shift_0_5pct_minus_0_1pct_pp,shift_one_factor_minus_six_sectors_pp
+Energy,157,207.792,20.144,23.0,21.856,24.247,21.83,21.224,22.486,19.602,18.769,20.374,-1.1703,-3.3981
+Real Estate,286,279.318,27.078,36.656,35.471,37.752,37.859,37.266,38.43,31.383,30.728,32.055,1.2025,-5.2733
+Retail,182,140.202,13.592,14.587,13.884,15.301,15.125,14.753,15.489,16.642,16.169,17.065,0.5376,2.0546
+Manufacturing,275,186.627,18.092,15.117,14.473,15.825,14.558,14.209,14.879,16.751,16.349,17.196,-0.5592,1.6339
+Transport,163,118.756,11.513,7.696,7.347,8.042,7.688,7.526,7.864,9.836,9.615,10.054,-0.008,2.1399
+Technology,143,98.838,9.582,2.944,2.75,3.131,2.941,2.849,3.032,5.787,5.646,5.934,-0.0026,2.8429

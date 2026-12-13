@@ -1,0 +1,10 @@
+metric,value,unit
+Base model,"six correlated sector factors (Step 6), cached simulation",-
+Comparison model,"one factor (Step 5), cached simulation",-
+Scenarios (simulated years),1000000,count
+Tail for the allocation,years with total loss above VaR 99.9% (the worst 0.1%),-
+Tail years,1000,count
+Robustness tail,worst 0.5% (VaR 99.5%),-
+Robustness tail years,5000,count
+"Bootstrap resamples (paired across models, levels, sectors, grades and loans)",1000,count
+Loan-level defaults,"re-generated from the seed for the 5,105 worst years; totals checked equal to the cache",-

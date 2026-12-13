@@ -284,3 +284,54 @@ EC is now **89% of the EUR 40 M budget** (Step 5: 120%). The change is far large
 - **The budget holds only at low correlations.** With one factor, EC stays within EUR 40 M only if the common ρ is below 14.6% [14.4%, 14.8%], well below the book's Basel ρ (EAD-weighted 20.4%; equivalent common ρ 18.4%). With six sectors the limit is 21.7% [21.2%, 21.9%], about 3.6 pp above the equivalent common ρ of Step 6 (18.1%).
 - **Name concentration damps the doubling ratio.** At ρ = 0 the simulated EC is still EUR 18.6 M, which is pure name concentration (the six large loans); it does not grow with ρ. The analytic, infinitely granular EC has no such floor, so its doubling ratios are higher: 1.89× and 1.99×, against 1.53× and 1.74× simulated. As ρ grows, correlation dominates: the gap between the simulated and analytic EC narrows from EUR 6.5 M at ρ = 12% to EUR 3.4 M at 30%.
 - **EL does not move:** EUR 4.494–4.507 M across all 32 runs, every one within its 95% interval of the analytic EUR 4.498 M (largest deviation 1.2 standard errors).
+
+## Step 8 — Concentration and who uses the cushion
+
+**Headline:** Real Estate and Energy use more of the cushion than their size suggests. Base model: the six-sector simulation of Step 6 (1,000,000 years). Tail: the 1,000 years above VaR 99.9%. Shares in %, EC in EUR M, 95% bootstrap intervals in brackets.
+
+| Sector | EAD share | EL share | EC share | EC (VaR − EL) | EC share / EAD share |
+|---|---|---|---|---|---|
+| Real Estate | 27.1 | 38.5 | 36.7 [35.5, 37.8] | 12.99 [12.56, 13.40] | 1.35 |
+| Energy | 20.1 | 9.6 | 23.0 [21.9, 24.2] | 8.15 [7.72, 8.58] | 1.14 |
+| Retail | 13.6 | 18.1 | 14.6 [13.9, 15.3] | 5.17 [4.90, 5.44] | 1.07 |
+| Manufacturing | 18.1 | 17.1 | 15.1 [14.5, 15.8] | 5.36 [5.11, 5.61] | 0.84 |
+| Transport | 11.5 | 11.3 | 7.7 [7.3, 8.0] | 2.73 [2.60, 2.85] | 0.67 |
+| Technology | 9.6 | 5.5 | 2.9 [2.8, 3.1] | 1.04 [0.97, 1.11] | 0.31 |
+| **Portfolio** | 100 | 100 | 100 | **35.43** | 1 |
+
+Concentration (Step 1 functions): borrower HHI 0.0063, effective number 159 (out of 1,206 loans); sector HHI 0.1875, effective number 5.3 (out of 6).
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 8.1 | **Base model: Step 6 (six correlated sector factors)**, using the cached 1,000,000 scenarios. There is no new simulation. | Requested. It is the model whose EC (EUR 35.4 M) the bank reports. | CONFIRMED |
+| 8.2 | **Tail = the years with total loss ≥ VaR 99.9%**, 1,000 years. When several years have a loss equal to VaR (an atom), they get the weight that makes the tail exactly 0.1% (Acerbi–Tasche), so the allocation reproduces Step 6's ES exactly. | Statement (b). The atom split makes the shares add up to ES exactly, not approximately. | CONFIRMED |
+| 8.3 | **A sector's share of the cushion = its share of the average tail loss:** share_s = E[L_s \| L ≥ VaR] / E[L \| L ≥ VaR]. This is the Euler allocation of ES. | Statement (b). | CONFIRMED |
+| 8.4 | **Three sector capitals, reported side by side:**<br>• **Statement version:** share_s × (ES − EL), which sums to EUR 42.71 M.<br>• **Headline version:** share_s × (VaR − EL), which sums to **EUR 35.43 M, the EC of Step 6**. **Step 9 uses this one**; it is saved in `step08_sector_capital.csv`.<br>• **Euler ES contribution:** E[L_s \| L ≥ VaR] − EL_s, which also sums to ES − EL.<br>The first two use the same shares and differ only in the total. The third subtracts each sector's own EL rather than a share of the total EL, so it moves capital towards sectors whose tail loss is high relative to their EL (Energy 10.43 vs 9.83). | Requested. The headline version keeps Step 9's RAROC consistent with the EC the bank reports. | CONFIRMED (headline for Step 9) |
+| 8.5 | **Sector and loan EL are simulated** (average loss in the 1,000,000 years), not analytic. They sum to the simulated EL (EUR 4.497 M), which is the EL in VaR − EL and ES − EL. | All the allocations then add up exactly. The difference from the analytic EL is 0.001 M. | PROPOSED |
+| 8.6 | **Intervals: one paired bootstrap**, with 1,000 resamples and stream (8, 1). The same resample indices are used for both models, both tail sizes, and every sector, grade, loan and group. It gives intervals for the shares and for the headline EC. | All the numbers come from the same scenarios. Pairing keeps the intervals of differences (e.g. 0.1% vs 0.5%) and of sums (e.g. the six large loans) consistent. | PROPOSED |
+| 8.7 | **Robustness: the worst 0.5% (5,000 years).** Shares move by at most 1.2 pp. Real Estate, Retail and Energy stay above ×1, and the other three stay below. Retail (×1.11) moves just above Energy (×1.08). The intervals at 0.1% are about ±1 pp, so 300,000 years were not needed. | Requested. The statement allows either 300k years or the worst 0.5% if the numbers look noisy. | PROPOSED |
+| 8.8 | **Comparison: the one-factor model of Step 5** (EC EUR 47.86 M), with the same allocation. It is labelled as a comparison, not the base. | Requested. It shows what the sector correlations change. | PROPOSED |
+| 8.9 | **Loan-level allocation.** The loan losses in each tail year are not stored (1,206 × 1 M), so they are re-generated from the seed for the 5,105 years that any bootstrap resample can need. The replayed total losses must equal the cached ones exactly, or the step fails. | It allows the extra analyses (large loans, top loans, grades) on the base model, exactly and at low cost (22 s, then cached). | PROPOSED |
+| 8.10 | **Grade comparison with Step 3.** The regulatory capital shares come from Step 3, with floored PDs and the maturity adjustment. That basis differs from the EC's, so only the shares are compared, not EUR amounts. | It connects to Step 3's observation that grades 5–7 hold 77% of EL. | PROPOSED |
+| 8.11 | **Drivers, by sector:**<br>• EAD-weighted PD, LGD and Basel ρ;<br>• the share of the sector's EAD in large loans (EAD ≥ EUR 20 M) and in grades 5–7;<br>• the mean correlation with the other five sectors;<br>• the mean sector factor in the 1,000 tail years;<br>• the split of each sector's EC into its large loans and the rest. | Requested ("why the over-users over-use"). The split shows which over-use comes from single names and which from the sector itself. | PROPOSED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 8.E1 | **`allocation.py` (new).** `tail_weights` returns the weights q of the tail (they sum to 1 and give ES = q·L). The allocation is then q·L_c for any components: sectors, grades or loans. It handles scenario weights and repeated scenarios. `bootstrap_tail_weights` returns the resample weights on the top-M scenarios, using the same shortcut as Step 5's bootstrap. | One definition of the tail for every level of the allocation; unit-tested against `risk_measures` (VaR, ES and the bootstrap). |
+| 8.E2 | **`simulation._default_blocks` and `replay_defaults`.** The block loop of `simulate` was moved, unchanged, into a generator. `replay_defaults` uses it to return the loan default indicators of chosen scenarios. **`simulate` is bit-identical** (checked on the Step 5 and Step 6 caches), and `ENGINE_VERSION` is unchanged. | The replay goes through the same code as the simulation, so it cannot drift from it. |
+| 8.E3 | **Cache `outputs/cache/step08_tail_defaults.npz`** (bit-packed, 0.8 MB, git-ignored). Its key is a hash of the simulation key and the scenario list, so a new simulation invalidates it. | The step takes about 50 s when the cache is reused. |
+
+### Observations to carry into later steps (no decision taken yet)
+
+- **Only Real Estate over-uses because of what it is.**
+  - Real Estate has the highest PD (1.69%, EAD-weighted), 44% of its EAD in grades 5–7, the highest correlation with the other sectors (0.60) and the worst sector factor in tail years (−2.66 on average).
+  - Even without its two large loans, it uses ×1.07 its EAD share.
+- **Energy and Retail over-use because of single names.**
+  - Energy's two large loans (P0093 and P1138, 6.6% of EAD) take 16.0% of the EC. The rest of Energy uses ×0.52 its size.
+  - Retail without P1045 uses ×0.83.
+- **The six large loans** are 16.5% of EAD and 12.0% of EL, but take **38.5% of the EC** [37.4%, 39.6%], i.e. EUR 13.6 M. That is the same share as in Step 6.
+  - P0678 alone (Real Estate, grade 5, EUR 34 M) takes 10.2% of the EC.
+- **With one factor the cushion is spread more evenly.** Real Estate falls to 31.4% and Technology rises to 5.8%. Retail becomes the top over-user (×1.22) and Energy drops below ×1 (×0.97). The sector correlations are what concentrate the cushion in Real Estate and Energy.
+- **Grades:** grades 5–7 hold 76.6% of EL but 51.3% of EC (and 44.5% of the Step 3 regulatory capital). EC is concentrated in grades 4–5 (58.9%). EL is a cost to price; EC is a cushion against rare joint losses, and it sits where exposure and correlation meet.

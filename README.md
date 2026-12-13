@@ -19,7 +19,8 @@ estimates; optionally, capital-constrained portfolio optimisation.
 | 5 | First Monte Carlo (one factor, granularity) | `notebooks/05_monte_carlo.ipynb` | done |
 | 6 | Sectors do not suffer equally (six correlated sector factors) | `notebooks/06_sectors.ipynb` | done |
 | 7 | How sensitive is the answer to correlation? | `notebooks/07_sensitivity.ipynb` | done |
-| 8–10 | Concentration and allocation, RAROC, stress test | — | to do |
+| 8 | Concentration and who uses the cushion | `notebooks/08_allocation.ipynb` | done |
+| 9–10 | RAROC, stress test | — | to do |
 | 11 | Extension: t-copula, importance sampling | — | planned |
 
 ## Repository layout
@@ -36,8 +37,10 @@ src/bc4/             the Python package: all logic lives here
     vasicek.py       Vasicek one-factor model: conditional PD, default-rate law, ASRF VaR
     simulation.py    Monte Carlo engine: portfolio, factor models (one factor or correlated sectors,
                      Cholesky), copula, weighted scenarios, cache; many models on the same
-                     random numbers (simulate_many)
+                     random numbers (simulate_many); loan defaults of chosen scenarios
+                     re-generated from the seed (replay_defaults)
     risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap, paired bootstrap)
+    allocation.py    Euler allocation of the tail (ES) to sectors, grades or loans; bootstrap of the tail weights
     utils.py         generic helpers (weighted averages, group tables, seeded RNG streams)
     plotting.py      shared figure style and sector colours
     reporting.py     unit conversion and table saving

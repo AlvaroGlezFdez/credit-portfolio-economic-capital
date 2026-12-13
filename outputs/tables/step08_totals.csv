@@ -1,0 +1,5 @@
+model,tail,tail_years,el_eur_m,var_eur_m,es_eur_m,var_minus_el_eur_m,es_minus_el_eur_m,check_es_equals_risk_measures
+six_sectors,worst 0.1%,1000,4.497,39.924,47.212,35.426,42.715,True
+six_sectors,worst 0.5%,5000,4.497,28.708,35.611,24.211,31.114,True
+one_factor,worst 0.1%,1000,4.504,52.367,63.858,47.863,59.354,True
+one_factor,worst 0.5%,5000,4.504,35.565,46.081,31.06,41.577,True

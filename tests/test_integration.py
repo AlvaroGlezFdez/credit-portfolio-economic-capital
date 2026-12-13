@@ -189,3 +189,44 @@ def test_step07_sensitivity_small_run() -> None:
     assert set(zip(d["rho_from_pct"], d["rho_to_pct"])) == {(8.0, 16.0), (12.0, 24.0)}
     assert (t["input_doubling_analytic"].set_index("scenario").loc["LGD x 2", "ec_ratio_to_base_x"]
             == pytest.approx(2.0))
+
+
+def test_step08_allocation_small_run() -> None:
+    """Step 8 logic on the real book: 20,000 scenarios, 20 resamples (no cache written)."""
+    import numpy as np
+
+    from bc4.steps import step08_allocation as s8
+
+    data = load_data()
+    tail = s8.prepare(data, write_cache=False, n_scenarios=20_000, n_resamples=20)
+    assert not tail.from_cache["tail_defaults"]
+    t = s8.compute_tables(data, tail)
+    tot = t["totals"]
+    tot = tot[tot["tail"] == "worst 0.1%"].set_index("model")
+    for name, model in (("sector_allocation", "six_sectors"), ("sector_allocation_one_factor", "one_factor")):
+        a = t[name]
+        sec = a[a["sector"] != "Portfolio"]
+        row = tot.loc[model]
+        assert sec["ec_share_pct"].sum() == pytest.approx(100.0)
+        assert sec["headline_ec_eur"].sum() == pytest.approx(row["var_minus_el_eur"])
+        assert sec["statement_ec_eur"].sum() == pytest.approx(row["es_minus_el_eur"])
+        assert sec["euler_es_ec_eur"].sum() == pytest.approx(row["es_minus_el_eur"])
+        assert (sec["ec_share_ci95_low_pct"] <= sec["ec_share_pct"] + 1e-9).all()
+    # loans add up to the sectors and to 100%
+    loans = t["loan_contributions"]
+    assert loans["ec_share_pct"].sum() == pytest.approx(100.0)
+    by_sector = loans.groupby("sector")["ec_share_pct"].sum()
+    a = t["sector_allocation"].set_index("sector")
+    for s, v in by_sector.items():
+        assert v == pytest.approx(a.loc[s, "ec_share_pct"], abs=1e-9)
+    g = t["grade_allocation"]
+    for col in ("ead_share_pct", "el_share_pct", "ec_share_pct", "regulatory_capital_share_pct"):
+        assert g[col].sum() == pytest.approx(100.0)
+    big = t["large_loans"]
+    assert big["ec_share_pct"].sum() == pytest.approx(100.0)
+    assert int(big["n_loans"].iloc[0]) == 6
+    split = t["sector_large_loan_split"].groupby("sector")["ec_share_pct"].sum()
+    for s, v in split.items():
+        assert v == pytest.approx(a.loc[s, "ec_share_pct"], abs=1e-9)
+    cap = t["sector_capital"]
+    assert list(cap["sector"]) == list(np.array(data.correlations.index))

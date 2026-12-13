@@ -1,0 +1,7 @@
+sector,ead_weighted_pd_pct,ead_weighted_lgd_pct,el_rate_pct,ead_weighted_basel_rho_pct,large_loans_share_of_sector_ead_pct,grades_5_7_share_of_sector_ead_pct,mean_correlation_with_other_sectors,mean_sector_factor_in_tail_years,ec_share_to_ead_share_x
+Real Estate,1.693,36.778,0.619,19.071,21.481,44.14,0.598,-2.66,1.35
+Energy,0.477,42.798,0.207,21.994,32.725,6.224,0.584,-2.52,1.14
+Retail,1.367,42.283,0.582,19.228,15.692,51.235,0.558,-2.27,1.07
+Manufacturing,0.945,43.198,0.411,20.744,10.717,21.252,0.582,-2.42,0.84
+Transport,1.033,41.734,0.429,20.451,0.0,28.223,0.578,-2.27,0.67
+Technology,0.607,41.848,0.248,21.77,0.0,16.103,0.46,-1.75,0.31

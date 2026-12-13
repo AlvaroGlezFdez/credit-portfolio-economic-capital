@@ -48,7 +48,7 @@ import copy
 import hashlib
 import json
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -463,6 +463,43 @@ def simulation_key(
     return h.hexdigest()
 
 
+def _default_blocks(
+    portfolio: SimulationPortfolio,
+    factor_model: FactorModel,
+    copula: DependenceModel,
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    block_size: int,
+    seed: int,
+) -> Iterator[tuple[slice, FloatArray, NDArray[np.bool_]]]:
+    """The scenario blocks of a simulation: ``(slice, factor draws Z, default indicators)``.
+
+    The single source of the random draws for :func:`simulate` and
+    :func:`replay_defaults`, so both see exactly the same numbers.
+    """
+    n = portfolio.n_loans
+    streams = {piece: np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, piece)))
+               for piece in (_FACTOR_STREAM, _MIXING_STREAM, _IDIOSYNCRATIC_STREAM)}
+    # One stream per independent factor draw. The first is the factor stream itself, so the one-factor
+    # model and factor 1 of a k-factor model see the same numbers (common random numbers).
+    factor_streams = [streams[_FACTOR_STREAM]] + [
+        np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, _FACTOR_STREAM, j)))
+        for j in range(1, factor_model.n_factors)]
+    beta = factor_model.loadings.astype(np.float32)
+    idio_w = factor_model.idiosyncratic_weight.astype(np.float32)
+    thr = copula.thresholds(portfolio.pd).astype(np.float32)
+    for start in range(0, n_scenarios, block_size):
+        b = min(block_size, n_scenarios - start)
+        z = copula.draw_factors(factor_streams, b, factor_model)
+        mixing = copula.draw_mixing(streams[_MIXING_STREAM], b)
+        a = copula.draw_idiosyncratic(streams[_IDIOSYNCRATIC_STREAM], b, n)
+        a *= idio_w
+        a += z.astype(np.float32) @ beta.T
+        if mixing is not None:
+            a /= np.sqrt(mixing).astype(np.float32)[:, None]
+        yield slice(start, start + b), z, a < thr
+
+
 def simulate(
     portfolio: SimulationPortfolio,
     factor_model: FactorModel,
@@ -507,16 +544,6 @@ def simulate(
     if n_scenarios < 1 or block_size < 1:
         raise ValueError("n_scenarios and block_size must be positive")
     t0 = time.perf_counter()
-    streams = {piece: np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, piece)))
-               for piece in (_FACTOR_STREAM, _MIXING_STREAM, _IDIOSYNCRATIC_STREAM)}
-    # One stream per independent factor draw. The first is the factor stream itself, so the one-factor
-    # model and factor 1 of a k-factor model see the same numbers (common random numbers).
-    factor_streams = [streams[_FACTOR_STREAM]] + [
-        np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, _FACTOR_STREAM, j)))
-        for j in range(1, factor_model.n_factors)]
-    beta = factor_model.loadings.astype(np.float32)
-    idio_w = factor_model.idiosyncratic_weight.astype(np.float32)
-    thr = copula.thresholds(portfolio.pd).astype(np.float32)
     exposure = portfolio.exposure
     n_sec = len(portfolio.sector_names)
     groups = dict(group_codes or {})
@@ -531,17 +558,8 @@ def simulate(
     group_counts = {k: np.empty((n_scenarios, g), dtype=np.int32) for k, g in n_groups.items()}
     tracked = np.empty((n_scenarios, track_idx.size), dtype=bool)
 
-    for start in range(0, n_scenarios, block_size):
-        b = min(block_size, n_scenarios - start)
-        sl = slice(start, start + b)
-        z = copula.draw_factors(factor_streams, b, factor_model)
-        mixing = copula.draw_mixing(streams[_MIXING_STREAM], b)
-        a = copula.draw_idiosyncratic(streams[_IDIOSYNCRATIC_STREAM], b, n)
-        a *= idio_w
-        a += z.astype(np.float32) @ beta.T
-        if mixing is not None:
-            a /= np.sqrt(mixing).astype(np.float32)[:, None]
-        default = a < thr
+    for sl, z, default in _default_blocks(portfolio, factor_model, copula, n_scenarios, spawn_key, block_size, seed):
+        b = sl.stop - sl.start
         rows, cols = np.nonzero(default)
         factors[sl] = z
         sector_loss[sl] = np.bincount(rows * n_sec + portfolio.sector[cols], weights=exposure[cols],
@@ -598,6 +616,56 @@ def simulate_cached(
         result.save(cache_path)
     return result, False
 
+
+
+def replay_defaults(
+    portfolio: SimulationPortfolio,
+    factor_model: FactorModel,
+    copula: DependenceModel,
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    scenarios: NDArray[np.int64],
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+) -> tuple[NDArray[np.bool_], FloatArray]:
+    """Re-generate a simulation and return the loan default indicators of chosen scenarios.
+
+    The draws come from the same block generator as :func:`simulate`, so the
+    indicators are exactly those of the original run. The returned total
+    losses let the caller check this against a cached result.
+
+    Parameters
+    ----------
+    scenarios : array of int
+        Scenario positions (0-based, any order, no duplicates needed).
+
+    Returns
+    -------
+    (defaults, total_loss)
+        ``defaults`` has shape ``(len(scenarios), n_loans)``, in the order of
+        ``scenarios``; ``total_loss`` is each chosen scenario's total loss (EUR).
+    """
+    idx = np.asarray(scenarios, dtype=np.int64)
+    if idx.size and (idx.min() < 0 or idx.max() >= n_scenarios):
+        raise ValueError("scenario positions out of range")
+    n, n_sec = portfolio.n_loans, len(portfolio.sector_names)
+    defaults = np.zeros((idx.size, n), dtype=bool)
+    total = np.zeros(idx.size)
+    order = np.argsort(idx, kind="stable")
+    sorted_idx = idx[order]
+    exposure = portfolio.exposure
+    for sl, _, default in _default_blocks(portfolio, factor_model, copula, n_scenarios, spawn_key, block_size, seed):
+        lo, hi = np.searchsorted(sorted_idx, [sl.start, sl.stop])
+        if lo == hi:
+            continue
+        pos = order[lo:hi]
+        d = default[sorted_idx[lo:hi] - sl.start]
+        defaults[pos] = d
+        rows, cols = np.nonzero(d)
+        b = d.shape[0]  # same arithmetic as simulate(): sector sums first, then the total
+        total[pos] = np.bincount(rows * n_sec + portfolio.sector[cols], weights=exposure[cols],
+                                 minlength=b * n_sec).reshape(b, n_sec).sum(axis=1)
+    return defaults, total
 
 # ---------------------------------------------------------------------------
 # Many factor models on the same scenarios (sensitivity studies)

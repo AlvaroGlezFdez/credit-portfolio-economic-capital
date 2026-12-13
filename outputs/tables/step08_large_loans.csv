@@ -1,0 +1,3 @@
+group,n_loans,ead_eur_m,ead_share_pct,el_share_pct,ec_share_pct,headline_ec_eur_m,ec_share_ci95_low_pct,ec_share_ci95_high_pct,ec_share_to_ead_share_x
+Six large loans (EAD >= EUR 20 M),6,170.0,16.48,12.031,38.455,13.623,37.367,39.603,2.33
+Rest of the book,1200,861.533,83.52,87.969,61.545,21.803,60.397,62.633,0.74
