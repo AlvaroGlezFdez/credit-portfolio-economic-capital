@@ -335,3 +335,55 @@ Concentration (Step 1 functions): borrower HHI 0.0063, effective number 159 (out
   - P0678 alone (Real Estate, grade 5, EUR 34 M) takes 10.2% of the EC.
 - **With one factor the cushion is spread more evenly.** Real Estate falls to 31.4% and Technology rises to 5.8%. Retail becomes the top over-user (×1.22) and Energy drops below ×1 (×0.97). The sector correlations are what concentrate the cushion in Real Estate and Energy.
 - **Grades:** grades 5–7 hold 76.6% of EL but 51.3% of EC (and 44.5% of the Step 3 regulatory capital). EC is concentrated in grades 4–5 (58.9%). EL is a cost to price; EC is a cushion against rare joint losses, and it sits where exposure and correlation meet.
+
+## Step 9 — Are we paid enough? (RAROC)
+
+**Headline:** RAROC = net income / capital, by sector, against the 15% hurdle. EUR M; RAROC in %; spreads in bps; 95% intervals from the economic capital's interval (Step 8).
+
+| Sector | EAD | Avg spread | Net income | EC (VaR − EL) | Reg. capital | RAROC econ [95% CI] | RAROC econ (ES − EL) | RAROC reg | Spread for 15%, reg (change) | Spread for 15%, econ (change) | Action |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Technology | 98.8 | 132.8 | 0.72 | 1.04 | 4.54 | 69.2 [65.0, 74.1] | 57.4 | **15.9** | 128.7 (−4.1) | 75.6 (−57.2) | **Grow** |
+| Transport | 118.8 | 166.2 | 1.05 | 2.73 | 7.16 | 38.5 [36.7, 40.4] | 31.9 | 14.6 | 168.4 (+2.2) | 112.4 (−53.8) | Hold |
+| Real Estate | 279.3 | 190.8 | 2.62 | 12.99 | 18.81 | 20.2 [19.6, 20.9] | 16.7 | 13.9 | 198.0 (+7.2) | 166.7 (−24.1) | Hold |
+| Manufacturing | 186.6 | 162.5 | 1.61 | 5.36 | 11.84 | 30.1 [28.7, 31.5] | 25.0 | 13.6 | 171.3 (+8.8) | 119.2 (−43.3) | Hold |
+| Retail | 140.2 | 189.8 | 1.35 | 5.17 | 10.32 | 26.2 [24.9, 27.6] | 21.7 | 13.1 | 203.7 (+13.9) | 148.5 (−41.3) | Hold |
+| Energy | 207.8 | 124.1 | 1.42 | 8.15 | 10.86 | 17.4 [16.6, 18.4] | **14.5** | 13.1 | 134.1 (+10.0) | 114.5 (−9.6) | Hold |
+| **Portfolio** | 1,031.5 | 163.7 | **8.78** | **35.43** | **63.55** | **24.8** [24.5, 25.1] | 20.5 | **13.8** | 171.0 (+7.3) | 130.1 (−33.6) | (Hold) |
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 9.1 | **Net income** = spread × EAD − EL − 0.35% × EAD per loan, before capital and taxes: Step 2's `economics.net_income`, unchanged. EL uses the bank's estimated PDs (analytic, EUR 4.498 M). | Statement and brief. | CONFIRMED |
+| 9.2 | **Economic capital = the headline Step 8 allocation**, share × (VaR 99.9% − EL), which sums to the EUR 35.4 M of Step 6. It is read from `step08_sector_capital.csv`. The statement's ES − EL allocation (EUR 42.7 M) is a secondary column. | Brief. RAROC is then measured on the capital the bank reports. | CONFIRMED |
+| 9.3 | **Regulatory capital = the Step 3 headline**: IRB with a PD floor of 0.05% and maturity bounded to [1, 5] years; EUR 63.5 M in total. | Brief. | CONFIRMED |
+| 9.4 | **Action rule, applied in this order:**<br>(1) RAROC on EC < 15% → **Reprice and reduce limits**;<br>(2) RAROC on regulatory capital ≥ 15% → **Grow**;<br>(3) repricing to the regulatory hurdle ≤ 15 bps → **Hold**;<br>(4) otherwise → **Reprice**, to the regulatory-hurdle spread.<br>Regulatory capital is binding, so it drives the action; economic capital qualifies it. Both thresholds are inclusive: exactly 15% meets the hurdle, and exactly 15 bps is a Hold. | The brief's rule. Its list leaves one case open: regulatory RAROC ≥ 15% but economic RAROC < 15%. We check the economic test first, because a line that destroys value on the bank's own risk measure should not be grown. **No sector, grade or large loan falls in that case**, so no result depends on the order. | TO CONFIRM (order of rules 1 and 2) |
+| 9.5 | **Hurdle spread** spread*_s = (EL_s + 0.35% EAD_s + 15% Capital_s) / EAD_s, on each capital. **Current spread** = the EAD-weighted average spread. The change in bps = spread* − current = (15% Capital − NI) / EAD. Adding that change to every loan of the sector gives exactly 15% (tested). | Brief. The EAD-weighted average is the one consistent with spread income = spread × EAD. | CONFIRMED |
+| 9.6 | **Robustness of the actions.** Each action is recomputed with the EC at both ends of its 95% interval (Step 8's paired bootstrap for sectors; Step 6 for the portfolio). **All six actions are unchanged.** With the statement's ES − EL allocation, **Energy's RAROC on EC falls to 14.5%**, and the rule would give *Reprice and reduce limits*. This is shown as a separate column (`action_with_es_minus_el_ec`). | Brief. EC enters the rule only through "RAROC on EC < 15%", so checking both ends of the interval is enough. | PROPOSED |
+| 9.7 | **Grades:** the same table and rule, with EC by grade from Step 8 (headline, no interval). Grades are not business lines, so their actions are a pricing signal, not limits. | Brief (additional analysis 1). Step 8 saved share intervals by grade, but not EUR intervals. | PROPOSED |
+| 9.8 | **Large loans:** each loan's EC is its Step 8 Euler contribution to VaR − EL (saved to EUR 1,000). The "rest of the book" gets the Step 6 total minus the six large loans. The rule is applied to each loan for information. | Brief (additional analysis 2). | PROPOSED |
+| 9.9 | **Pricing gap against exits.**<br>• **Repricing:** the income gap of each sector below 15% on regulatory capital, max(15% Reg − NI, 0).<br>• **Exit:** drop loans, lowest regulatory RAROC first, until the sector's remaining book reaches 15%.<br>• **Economic profit** = NI − 15% × Reg, the value added over the hurdle.<br>• Only regulatory capital is used here: it is additive across loans, so the totals after an exit are exact. EC after an exit is not recomputed; it would need a new allocation.<br>• A proportional cut of a sector would not change its RAROC: income and capital fall together. | Brief (additional analysis 3: "reducing exposure instead"). | PROPOSED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 9.E1 | **`raroc.py` (new):** `raroc`, `required_spread_bps`, `repricing_bps`, `income_gap`, `action` / `actions` (rule 9.4), `target_spread_bps`, `exit_to_hurdle` and `raroc_frame`. All unit-tested. | One definition of the RAROC tools, reusable in Step 10 (stress). |
+| 9.E2 | **`reporting.read_table`** reads a saved table back in EUR (`*_eur_m` → `*_eur`). `step08_allocation.load_sector_capital` now uses it; the result is unchanged. | One reader for every table a later step consumes. |
+| 9.E3 | **Step 9 reads the Step 6 and Step 8 tables in `outputs/tables`.** It runs no simulation and takes about 3 s. It **fails loudly** if a table is missing, or if the saved capitals do not add up: sectors and grades vs the Step 6 EC within EUR 5,000, loans within EUR 0.1 M (rounding of 1,206 values), ES − EL vs the Step 8 total. | `pipeline.py` runs Step 8 before Step 9, so the tables are always current in a full run. |
+
+### Observations to carry into later steps (no decision taken yet)
+
+- **The two measures send opposite messages.**
+  - On regulatory capital, the book earns 13.8%. Five sectors are 2–14 bps short of 15%; only Technology clears it.
+  - On economic capital, the book earns 24.8%, and every sector would still meet 15% with spreads 10–57 bps lower.
+  - The reason is that EC is 56% of regulatory capital overall, from 23% (Technology) to 75% (Energy). The cushion the bank's own model says it needs is much smaller than the one the regulator requires, and the ratio between them varies by sector.
+- **Energy and Real Estate are the weak sectors on economic capital** (17.4% and 20.2%). This is the Step 8 over-use, priced. Energy also has the lowest spread in the book (124 bps). With the ES − EL allocation, Energy falls below 15%.
+- **The large loans destroy value on both measures.**
+  - Together they earn 11.9% on regulatory and 11.3% on economic capital.
+  - For four of the six, EC is above regulatory capital (×1.03–1.31): name concentration, which Basel ignores.
+  - P1138 (9.2% / 8.7%) and P0093 (11.6% / 8.8%) need about +57 bps and +48 bps to reach 15% on EC.
+  - Without them, the rest of the book earns 14.3% on regulatory capital and 33.2% on EC.
+- **Grades 5–7 are underpriced on regulatory capital** (+22, +70 and +141 bps). **Grades 6–7 are underpriced even on EC** (14.5% and 7.0%). Grades 1–3 clear 15% on both measures.
+- **Closing the regulatory gap:**
+  - Repricing the five sectors below 15% needs **EUR 0.80 M** more net income a year (+8.5 bps on EUR 933 M).
+  - The exit alternative drops 87 loans (EUR 90.5 M, 9.7% of those sectors' EAD), 75 of them in grades 6–7, plus P1138. It forgoes EUR 0.67 M of net income and frees EUR 10.1 M of regulatory capital.
+  - Both bring economic profit to about zero; the exit leaves slightly more (+EUR 0.05 M), but on a smaller book.

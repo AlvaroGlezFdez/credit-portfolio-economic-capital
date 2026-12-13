@@ -1,0 +1,10 @@
+loan_id,group,sector,rating_grade,n_loans,ead_eur_m,ead_share_pct,pd_pct,lgd_pct,maturity_years,spread_bps,el_eur_m,net_income_eur_m,ec_eur_m,regulatory_capital_eur_m,ec_to_regulatory_x,raroc_econ_pct,raroc_reg_pct,required_spread_econ_bps,repricing_econ_bps,required_spread_reg_bps,repricing_reg_bps,action
+P0093,Large loan,Energy,3.0,1,38.0,3.684,0.25,45.0,7.0,115.0,0.043,0.261,2.964,2.254,1.31,8.814,11.589,163.2,48.2,135.2,20.2,Reprice and reduce limits
+P0678,Large loan,Real Estate,5.0,1,34.0,3.296,1.5,35.0,5.0,195.0,0.178,0.366,3.625,2.912,1.24,10.083,12.55,247.4,52.4,216.0,21.0,Reprice and reduce limits
+P1138,Large loan,Energy,4.0,1,30.0,2.908,0.6,45.0,5.0,140.0,0.081,0.234,2.705,2.531,1.07,8.651,9.246,197.2,57.2,188.5,48.5,Reprice and reduce limits
+P0259,Large loan,Real Estate,4.0,1,26.0,2.521,0.6,35.0,7.0,150.0,0.055,0.244,1.304,1.706,0.76,18.742,14.326,131.2,-18.8,154.4,4.4,Hold
+P1045,Large loan,Retail,5.0,1,22.0,2.133,1.5,40.0,3.0,205.0,0.132,0.242,1.809,1.752,1.03,13.378,13.81,218.3,13.3,214.5,9.5,Reprice and reduce limits
+P1016,Large loan,Manufacturing,4.0,1,20.0,1.939,0.6,45.0,5.0,155.0,0.054,0.186,1.216,1.687,0.72,15.296,11.024,153.2,-1.8,188.5,33.5,Reprice
+Six large loans,Six large loans,,,6,170.0,16.48,,,,157.1,0.543,1.533,13.623,12.843,1.06,11.254,11.937,187.1,30.0,180.3,23.1,Reprice and reduce limits
+Rest of the book,Rest of the book,,,1200,861.533,83.52,,,,165.0,3.955,7.244,21.803,50.702,0.43,33.227,14.288,118.9,-46.1,169.2,4.2,Hold
+Portfolio,Portfolio,,,1206,1031.533,100.0,,,,163.7,4.498,8.778,35.426,63.545,0.56,24.777,13.813,130.1,-33.6,171.0,7.3,Hold

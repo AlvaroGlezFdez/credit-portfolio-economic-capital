@@ -20,7 +20,8 @@ estimates; optionally, capital-constrained portfolio optimisation.
 | 6 | Sectors do not suffer equally (six correlated sector factors) | `notebooks/06_sectors.ipynb` | done |
 | 7 | How sensitive is the answer to correlation? | `notebooks/07_sensitivity.ipynb` | done |
 | 8 | Concentration and who uses the cushion | `notebooks/08_allocation.ipynb` | done |
-| 9–10 | RAROC, stress test | — | to do |
+| 9 | Are we paid enough? (RAROC) | `notebooks/09_raroc.ipynb` | done |
+| 10 | Stress test | — | to do |
 | 11 | Extension: t-copula, importance sampling | — | planned |
 
 ## Repository layout
@@ -41,9 +42,10 @@ src/bc4/             the Python package: all logic lives here
                      re-generated from the seed (replay_defaults)
     risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap, paired bootstrap)
     allocation.py    Euler allocation of the tail (ES) to sectors, grades or loans; bootstrap of the tail weights
+    raroc.py         RAROC, hurdle spreads, the Step 9 action rule, exit-to-hurdle analysis
     utils.py         generic helpers (weighted averages, group tables, seeded RNG streams)
     plotting.py      shared figure style and sector colours
-    reporting.py     unit conversion and table saving
+    reporting.py     unit conversion, table saving and reading back (read_table)
     steps/           one orchestration module per step (run())
 notebooks/           one notebook per step: narrative only, calls src/bc4, writes no files
 outputs/figures/     generated figures   (stepNN_*.png)

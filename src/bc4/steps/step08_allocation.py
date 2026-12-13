@@ -32,7 +32,7 @@ from bc4 import config, plotting
 from bc4 import portfolio as pf
 from bc4 import risk_measures as rm
 from bc4.data import PortfolioData, load_data
-from bc4.reporting import metric_table, save_table
+from bc4.reporting import metric_table, read_table, save_table
 from bc4.simulation import GaussianCopula, SimulationPortfolio, SimulationResult, replay_defaults
 from bc4.steps import step05_monte_carlo as s5
 from bc4.steps import step06_sectors as s6
@@ -335,10 +335,7 @@ def sector_capital_table(alloc: pd.DataFrame) -> pd.DataFrame:
 
 def load_sector_capital() -> pd.DataFrame:
     """Read the saved sector capital (EUR) for Step 9."""
-    t = pd.read_csv(config.TABLES_DIR / f"{SECTOR_CAPITAL_TABLE}.csv")
-    for col in [c for c in t.columns if c.endswith("_eur_m")]:
-        t[col.removesuffix("_m")] = t.pop(col) * _M
-    return t
+    return read_table(SECTOR_CAPITAL_TABLE)
 
 
 def settings_table(tail: TailData) -> pd.DataFrame:

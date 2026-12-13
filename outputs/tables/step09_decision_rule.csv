@@ -1,0 +1,5 @@
+order,condition,action,meaning
+1,RAROC on economic capital < 15%,Reprice and reduce limits,destroys value even on the bank's own risk measure; spread to the higher of the two hurdle spreads
+2,RAROC on regulatory capital >= 15%,Grow,pays for the capital it must hold
+3,"RAROC on regulatory capital < 15%, repricing to the regulatory hurdle <= 15 bps",Hold,"small gap, economically profitable; monitor"
+4,"RAROC on regulatory capital < 15%, repricing > 15 bps",Reprice,reprice to the regulatory-hurdle spread

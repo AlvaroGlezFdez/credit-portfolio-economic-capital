@@ -230,3 +230,52 @@ def test_step08_allocation_small_run() -> None:
         assert v == pytest.approx(a.loc[s, "ec_share_pct"], abs=1e-9)
     cap = t["sector_capital"]
     assert list(cap["sector"]) == list(np.array(data.correlations.index))
+
+
+def test_step09_raroc_on_saved_capital() -> None:
+    """Step 9 on the real book, reading the Step 6 / 8 tables in outputs/tables (skipped if absent)."""
+    import numpy as np
+
+    from bc4 import basel as bs
+    from bc4 import economics as eco
+    from bc4 import raroc as rr
+    from bc4.steps import step09_raroc as s9
+
+    if not (config.TABLES_DIR / f"{s8_table()}.csv").is_file():
+        pytest.skip("Step 8 outputs not present; run pipeline.py first")
+    data = load_data()
+    t = s9.compute_tables(data)
+    sec = t["sector_raroc"].set_index("sector")
+    body, total = sec.drop(index=s9.TOTAL), sec.loc[s9.TOTAL]
+    # net income adds up to Step 2's total, capitals to Steps 3 and 6
+    ni_step2 = float(eco.net_income(data.loans).sum())
+    assert body["net_income_eur"].sum() == pytest.approx(ni_step2)
+    assert total["net_income_eur"] == pytest.approx(ni_step2)
+    assert body["regulatory_capital_eur"].sum() == pytest.approx(bs.total_capital(data.loans))
+    assert body["ec_eur"].sum() == pytest.approx(total["ec_eur"], abs=s9.SUM_TOLERANCE_EUR)
+    # charging the hurdle spread on every loan of a sector brings it exactly to 15% on that capital
+    for s, row in body.iterrows():
+        for cap, name in (("regulatory_capital_eur", "reg"), ("ec_eur", "econ")):
+            m = data.loans["sector"] == s
+            shift = row[f"required_spread_{name}_bps"] - row["spread_bps"]
+            repriced = data.loans[m].assign(spread_bps=data.loans.loc[m, "spread_bps"] + shift)
+            assert eco.net_income(repriced).sum() / row[cap] == pytest.approx(0.15, rel=1e-10)
+    assert set(sec["action"]) <= set(rr.ACTIONS)
+    assert (sec["raroc_econ_ci95_low_pct"] <= sec["raroc_econ_pct"]).all()
+    assert (sec["raroc_econ_pct"] <= sec["raroc_econ_ci95_high_pct"]).all()
+    g = t["grade_raroc"].set_index("rating_grade")
+    assert g.drop(index=s9.TOTAL)["net_income_eur"].sum() == pytest.approx(ni_step2)
+    big = t["large_loans_raroc"].set_index("loan_id")
+    assert int(big.loc["Six large loans", "n_loans"]) == 6
+    assert big.loc["Six large loans", "ec_eur"] + big.loc["Rest of the book", "ec_eur"] == pytest.approx(total["ec_eur"])
+    gap = t["pricing_gap"].set_index("sector")
+    after = gap.drop(index=["Sectors below the hurdle (sum)"])["raroc_reg_after_exit_pct"]
+    assert (after >= 15.0 - 1e-9).all()
+    assert np.isclose(gap.loc[s9.TOTAL, "income_gap_reg_eur"],
+                      max(0.15 * total["regulatory_capital_eur"] - total["net_income_eur"], 0.0))
+
+
+def s8_table() -> str:
+    from bc4.steps import step08_allocation as s8
+
+    return s8.SECTOR_CAPITAL_TABLE

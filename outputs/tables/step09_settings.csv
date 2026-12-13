@@ -1,0 +1,10 @@
+metric,value,unit
+Net income,"spread x EAD - PD x LGD x EAD - 0.35% x EAD (Step 2, economics.net_income)",-
+Hurdle rate,15.0,%
+Operating cost rate,0.35,% of EAD
+Economic capital (main),"Step 8 headline allocation, share x (VaR 99.9% - EL), six-sector model",-
+Economic capital (secondary),"Step 8 statement allocation, share x (ES 99.9% - EL)",-
+Economic capital interval,Step 8 paired bootstrap (sectors); Step 6 (portfolio),-
+Regulatory capital,"Headline: PD floor 0.05%, M bounded to [1, 5] (Step 3)",-
+Hold threshold (repricing to the regulatory hurdle),15.0,bps
+Large loan: EAD at least,20.0,EUR M

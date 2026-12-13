@@ -1,0 +1,9 @@
+sector,ead_eur_m,net_income_eur_m,regulatory_capital_eur_m,raroc_reg_pct,economic_profit_reg_eur_m,income_gap_reg_eur_m,repricing_reg_bps,exit_n_loans,exit_ead_eur_m,exit_ead_share_of_group_pct,exit_net_income_forgone_eur_m,exit_regulatory_capital_freed_eur_m,raroc_reg_after_exit_pct,economic_profit_reg_after_exit_eur_m
+Technology,98.838,0.721,4.539,15.893,0.041,0.0,0.0,0,0.0,0.0,0.0,0.0,15.893,0.041
+Transport,118.756,1.048,7.164,14.63,-0.027,0.027,2.2,3,1.769,1.49,0.01,0.262,15.032,0.002
+Real Estate,279.318,2.621,18.811,13.934,-0.2,0.2,7.2,19,18.524,6.632,0.147,2.339,15.022,0.004
+Manufacturing,186.627,1.611,11.844,13.606,-0.165,0.165,8.8,26,12.286,6.583,0.072,1.601,15.031,0.003
+Retail,140.202,1.354,10.324,13.112,-0.195,0.195,13.9,27,20.163,14.381,0.163,2.438,15.104,0.008
+Energy,207.792,1.422,10.864,13.088,-0.208,0.208,10.0,12,37.779,18.181,0.281,3.453,15.391,0.029
+Sectors below the hurdle (sum),932.695,8.056,59.006,13.653,-0.795,0.795,8.5,87,90.521,9.705,0.673,10.092,15.095,0.046
+Portfolio,1031.533,8.778,63.545,13.813,-0.754,0.754,7.3,96,63.098,6.117,0.446,8.013,15.003,0.002

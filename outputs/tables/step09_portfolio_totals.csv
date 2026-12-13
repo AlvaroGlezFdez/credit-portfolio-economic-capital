@@ -1,0 +1,22 @@
+metric,value,unit
+EAD,1031.533,EUR M
+Spread income,16.886,EUR M
+Expected loss (EL),4.498,EUR M
+Operating cost (0.35% of EAD),3.61,EUR M
+Net income (before capital),8.778,EUR M
+"Economic capital (Step 6 / 8, VaR 99.9% - EL)",35.426,EUR M
+"Economic capital, 95% CI low",34.919,EUR M
+"Economic capital, 95% CI high",35.792,EUR M
+"Economic capital, statement version (ES 99.9% - EL)",42.715,EUR M
+Regulatory capital (Step 3 headline),63.545,EUR M
+RAROC on economic capital,24.777,%
+"RAROC on economic capital, 95% CI low",24.524,%
+"RAROC on economic capital, 95% CI high",25.137,%
+"RAROC on economic capital, statement version (ES - EL)",20.549,%
+RAROC on regulatory capital,13.813,%
+Hurdle rate,15.0,%
+Average spread,163.7,bps
+Spread for 15% on regulatory capital,171.012,bps
+Spread for 15% on economic capital,130.122,bps
+Net income needed for 15% on regulatory capital,9.532,EUR M
+Net income needed for 15% on economic capital,5.314,EUR M

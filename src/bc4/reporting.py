@@ -84,3 +84,19 @@ def save_table(
     keep_index = out.index.name is not None
     out.to_csv(path, index=keep_index, encoding="utf-8")
     return path
+
+
+def read_table(name: str, tables_dir: Path = config.TABLES_DIR) -> pd.DataFrame:
+    """Read a table written by :func:`save_table`, with amounts back in EUR.
+
+    Columns ``*_eur_m`` are multiplied by 1e6 and renamed ``*_eur``. The
+    values keep the precision they were saved with (EUR 1,000 for EUR M).
+    Raises ``FileNotFoundError`` naming the table if it has not been written
+    (run the pipeline step that produces it first).
+    """
+    path = tables_dir / f"{name}.csv"
+    if not path.is_file():
+        raise FileNotFoundError(f"table {name!r} not found at {path}; run the step that writes it first")
+    t = pd.read_csv(path)
+    return t.rename(columns={c: c.removesuffix("_m") for c in t.columns if c.endswith("_eur_m")}).assign(
+        **{c.removesuffix("_m"): t[c] * config.EUR_PER_MILLION for c in t.columns if c.endswith("_eur_m")})
