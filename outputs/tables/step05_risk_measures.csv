@@ -1,0 +1,6 @@
+measure,estimate_eur_m,ci95_low_eur_m,ci95_high_eur_m,estimate_of_ead_pct,ci_method,ci95_half_width_of_estimate_pct
+Expected loss (EL),4.504,4.492,4.516,0.437,mean +/- 1.96 standard errors,0.259
+VaR 99%,28.962,28.755,29.134,2.808,order statistics,0.654
+VaR 99.9%,52.367,51.662,53.05,5.077,order statistics,1.326
+ES 99.9%,63.858,62.814,64.888,6.191,"bootstrap, 1,000 resamples",1.624
+Economic capital EC = VaR 99.9% - EL,47.863,47.115,48.55,4.64,"bootstrap, 1,000 resamples",1.498

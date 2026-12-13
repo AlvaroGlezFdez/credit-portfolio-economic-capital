@@ -4,11 +4,13 @@ Usage
 -----
     python pipeline.py            # all implemented steps
     python pipeline.py --steps 1  # a subset
+    python pipeline.py --force-simulation  # ignore the simulation cache in outputs/cache
 """
 
 from __future__ import annotations
 
 import argparse
+import inspect
 import logging
 import time
 from collections.abc import Callable
@@ -19,7 +21,13 @@ matplotlib.use("Agg")  # headless: figures are written to disk only
 
 from bc4 import config  # noqa: E402
 from bc4.data import load_data, verify_raw_checksums  # noqa: E402
-from bc4.steps import step01_portfolio, step02_expected_loss, step03_regulatory_capital  # noqa: E402
+from bc4.steps import (  # noqa: E402
+    step01_portfolio,
+    step02_expected_loss,
+    step03_regulatory_capital,
+    step04_vasicek,
+    step05_monte_carlo,
+)
 
 LOG = logging.getLogger("bc4.pipeline")
 
@@ -28,6 +36,8 @@ STEPS: dict[int, Callable[..., object]] = {
     1: step01_portfolio.run,
     2: step02_expected_loss.run,
     3: step03_regulatory_capital.run,
+    4: step04_vasicek.run,
+    5: step05_monte_carlo.run,
 }
 
 
@@ -35,6 +45,8 @@ def main(argv: list[str] | None = None) -> None:
     """Parse arguments and run the selected steps."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--steps", type=int, nargs="+", default=sorted(STEPS), help="steps to run (default: all)")
+    parser.add_argument("--force-simulation", action="store_true",
+                        help="re-simulate even if outputs/cache holds a matching simulation")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
 
@@ -49,7 +61,9 @@ def main(argv: list[str] | None = None) -> None:
 
     for step in sorted(args.steps):
         t0 = time.perf_counter()
-        STEPS[step](data=data, save=True, close_figures=True)
+        run = STEPS[step]
+        extra = {"force_simulation": args.force_simulation} if "force_simulation" in inspect.signature(run).parameters else {}
+        run(data=data, save=True, close_figures=True, **extra)
         LOG.info("Step %d done in %.1f s", step, time.perf_counter() - t0)
     LOG.info("Outputs in %s", config.OUTPUTS_DIR)
 

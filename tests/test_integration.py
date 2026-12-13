@@ -78,3 +78,55 @@ def test_step03_regulatory_capital() -> None:
     # 70 grade-1 loans below the 0.05% floor, 114 loans at 7 years; 3 loans are both (70 + 114 - 3 = 181)
     sc = res.tables["reconciliation_scenarios"]
     assert sc["loans_affected"].tolist() == [0, 70, 114, 181]
+
+
+def test_step04_vasicek() -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from bc4 import basel as bs
+    from bc4.steps import step04_vasicek
+
+    data = load_data()
+    res = step04_vasicek.run(data=data, save=False, close_figures=True)
+    t = res.tables
+    s = t["analytic_var"].set_index("key")["amount_eur"]
+    by_sector = t["analytic_var_by_sector"]
+    assert by_sector.drop(index="Portfolio")["analytic_var_eur"].sum() == pytest.approx(s["analytic_var"])
+    assert s["analytic_ec"] == pytest.approx(s["analytic_var"] - s["expected_loss"])
+    # EL is Step 2's figure
+    assert s["expected_loss"] == pytest.approx(4_498_274.715, abs=0.01)
+    # Bridge ends at the Step 3 statement and headline capital
+    wf = t["reconciliation_waterfall"]["amount_eur"].to_numpy()
+    assert wf[0] == pytest.approx(s["analytic_ec"])
+    assert wf[3] == pytest.approx(bs.total_capital(data.loans, bs.STATEMENT))
+    assert wf[6] == pytest.approx(bs.total_capital(data.loans, bs.HEADLINE))
+    assert t["basel_bracket_check"]["matches"].all()
+    # Monte Carlo check: every analytic statistic inside the simulated 95% interval
+    mc = t["mc_check"]
+    assert mc["analytic_within_ci95"].dropna().all()
+
+
+def test_step05_monte_carlo_small_run() -> None:
+    """Step 5 logic on the real book with 20,000 scenarios (no cache written)."""
+    import numpy as np
+
+    from bc4 import risk_measures as rm
+    from bc4.steps import step05_monte_carlo as s5
+
+    data = load_data()
+    sims, cached = s5.run_simulations(data.loans, write_cache=False, n_scenarios=20_000)
+    assert cached == {"actual": False, "granular": False}
+    actual, gran = sims["actual"], sims["granular"]
+    # the two books share the simulated economies (common random numbers)
+    np.testing.assert_array_equal(actual.factors, gran.factors)
+    analytic = s5.analytic_reference(data.loans)
+    checks = s5.sanity_checks_table(actual, data.loans, analytic["expected_loss"])
+    assert checks.loc[0, "analytic_inside_ci95"]  # EL
+    tail = s5.tail_large_loans_table(actual, data.loans)
+    assert len(tail) == 7 and tail["loan_id"].iloc[-1] == "Six large loans together"
+    assert tail["ead_eur"].iloc[-1] == pytest.approx(170e6)
+    boot = rm.bootstrap_tail_statistics(actual.total_loss, 0.999, 20, np.random.default_rng(0))
+    measures = s5.risk_measures_table(actual, float(data.loans["ead"].sum()), boot)
+    assert (measures["ci95_low_eur"] <= measures["estimate_eur"]).all()
+    assert (measures["estimate_eur"] <= measures["ci95_high_eur"]).all()

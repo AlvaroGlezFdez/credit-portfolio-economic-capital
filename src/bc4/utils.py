@@ -82,4 +82,18 @@ def sort_groups(table: pd.DataFrame, column: str, ascending: bool = False, total
     return pd.concat([body, table.loc[[total_label]]])
 
 
-__all__: Sequence[str] = ("weighted_average", "group_order", "aggregate_with_total", "sort_groups")
+def rng_stream(*key: int) -> np.random.Generator:
+    """Independent, reproducible random generator for one use of randomness.
+
+    Every stream derives from the single project seed :data:`bc4.config.SEED`
+    through ``numpy.random.SeedSequence(SEED, spawn_key=key)``; e.g. Step 4's
+    Monte Carlo check uses ``rng_stream(4, 0)``. Different keys give
+    statistically independent streams, so adding a simulation to one step
+    never changes the random numbers of another.
+    """
+    if not key or any(k < 0 for k in key):
+        raise ValueError("key must be one or more non-negative integers")
+    return np.random.default_rng(np.random.SeedSequence(config.SEED, spawn_key=tuple(int(k) for k in key)))
+
+
+__all__: Sequence[str] = ("weighted_average", "group_order", "aggregate_with_total", "sort_groups", "rng_stream")

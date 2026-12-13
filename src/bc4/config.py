@@ -132,6 +132,8 @@ CORRELATIONS_CSV: Final[Path] = DATA_RAW_DIR / "sector_correlations.csv"
 OUTPUTS_DIR: Final[Path] = PROJECT_ROOT / "outputs"
 FIGURES_DIR: Final[Path] = OUTPUTS_DIR / "figures"
 TABLES_DIR: Final[Path] = OUTPUTS_DIR / "tables"
+#: Simulation results reused across steps and runs (git-ignored; rebuilt from the seed).
+CACHE_DIR: Final[Path] = OUTPUTS_DIR / "cache"
 
 #: SHA-256 of the raw files as received. ``data/raw`` must never be modified;
 #: :func:`bc4.data.verify_raw_checksums` fails loudly if a file has changed.

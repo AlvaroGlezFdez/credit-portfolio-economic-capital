@@ -1,0 +1,6 @@
+statistic,analytic_pct,simulated_pct,ci95_low_pct,ci95_high_pct,diff_pct,analytic_within_ci95
+Mean,1.0,1.006,0.996,1.015,0.006,True
+Standard deviation,1.082,1.096,,,0.014,
+Median,0.657,0.65,0.65,0.66,-0.007,True
+99.0% quantile,5.253,5.29,5.16,5.45,0.037,True
+99.9% quantile,9.033,9.28,8.7,9.67,0.247,True

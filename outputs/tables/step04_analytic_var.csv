@@ -1,0 +1,5 @@
+key,measure,amount_eur,share_of_ead_pct,confidence_level_pct
+total_ead,Total exposure at default,1031533000.0,100.0,99.9
+analytic_var,Analytic (ASRF) loss quantile at 99.9%,47240789.97,4.58,99.9
+expected_loss,Expected loss (Step 2),4498274.72,0.436,99.9
+analytic_ec,Analytic economic capital = VaR - EL,42742515.26,4.144,99.9

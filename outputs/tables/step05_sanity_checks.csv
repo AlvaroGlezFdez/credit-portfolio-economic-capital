@@ -1,0 +1,9 @@
+check,analytic,simulated,ci95_low,ci95_high,analytic_inside_ci95
+Expected loss (EUR M),4.4983,4.5042,4.4925,4.5159,True
+"Default rate, grade 1 (70 loans) (%)",0.03,0.0302,0.0297,0.0307,True
+"Default rate, grade 2 (187 loans) (%)",0.1,0.1003,0.0996,0.101,True
+"Default rate, grade 3 (282 loans) (%)",0.25,0.2508,0.2495,0.252,True
+"Default rate, grade 4 (310 loans) (%)",0.6,0.6014,0.5992,0.6037,True
+"Default rate, grade 5 (203 loans) (%)",1.5,1.5013,1.4971,1.5054,True
+"Default rate, grade 6 (121 loans) (%)",4.0,4.0053,3.9976,4.013,True
+"Default rate, grade 7 (33 loans) (%)",10.0,10.0077,9.9916,10.0237,True

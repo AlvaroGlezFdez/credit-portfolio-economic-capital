@@ -28,11 +28,12 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
-from scipy.stats import norm
 
 from bc4 import config
 from bc4.expected_loss import expected_loss
 from bc4.utils import aggregate_with_total, weighted_average
+# Single source of the Vasicek conditional PD (Step 4); re-exported here for the IRB bracket.
+from bc4.vasicek import conditional_pd, stressed_pd  # noqa: F401
 
 FloatArray = NDArray[np.float64]
 
@@ -147,24 +148,6 @@ def maturity_adjustment(pd_: ArrayLike, m: ArrayLike) -> FloatArray:
     """Maturity factor ``(1 + (M - 2.5) b) / (1 - 1.5 b)``; equals ``1 / (1 - 1.5 b)`` at M = 2.5."""
     b = maturity_slope(pd_)
     return (1.0 + (_as_array(m) - M_PIVOT) * b) / (1.0 - 1.5 * b)
-
-
-def conditional_pd(pd_: ArrayLike, rho: ArrayLike, y: ArrayLike) -> FloatArray:
-    """Default probability given the systematic factor ``Y = y`` (Vasicek):
-
-    ``PD(y) = N((N^-1(PD) - sqrt(rho) y) / sqrt(1 - rho))``.
-    """
-    p, r = _as_array(pd_), _as_array(rho)
-    _check_pd(p)
-    return norm.cdf((norm.ppf(p) - np.sqrt(r) * _as_array(y)) / np.sqrt(1.0 - r))
-
-
-def stressed_pd(pd_: ArrayLike, rho: ArrayLike, confidence_level: float = config.REGULATORY_CONFIDENCE_LEVEL) -> FloatArray:
-    """Conditional PD in the worst ``1 - confidence_level`` economy, ``y* = N^-1(1 - q)``.
-
-    Equivalent to the regulatory term ``N((N^-1(PD) + sqrt(rho) N^-1(q)) / sqrt(1 - rho))``.
-    """
-    return conditional_pd(pd_, rho, norm.ppf(1.0 - confidence_level))
 
 
 def capital_k(

@@ -1,0 +1,4 @@
+model,n_loans,largest_loan_eur_m,var_999_eur_m,ci95_low_eur_m,ci95_high_eur_m,el_eur_m,ec_eur_m,analytic_var_of_this_book_eur_m,var_vs_analytic_pct
+Analytic ASRF (infinitely many small loans),,0.0,47.241,,,4.498,42.743,47.241,0.0
+"Simulated, six large loans split into 100 pieces",1800.0,13.803,47.908,47.149,48.54,4.504,43.404,47.241,1.413
+"Simulated, actual book",1206.0,38.0,52.367,51.662,53.05,4.504,47.863,47.241,10.851

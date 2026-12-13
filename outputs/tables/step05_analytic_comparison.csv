@@ -1,0 +1,3 @@
+measure,analytic_eur_m,simulated_eur_m,ci95_low_eur_m,ci95_high_eur_m,difference_eur_m,difference_pct,analytic_outside_ci95
+VaR 99.9%,47.241,52.367,51.662,53.05,5.126,10.851,True
+Economic capital (VaR 99.9% - EL),42.743,47.863,47.115,48.55,5.12,11.98,True

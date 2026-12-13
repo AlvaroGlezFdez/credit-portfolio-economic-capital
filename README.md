@@ -15,7 +15,9 @@ estimates; optionally, capital-constrained portfolio optimisation.
 | 1 | First look at the data | `notebooks/01_portfolio.ipynb` | done |
 | 2 | Expected loss | `notebooks/02_expected_loss.ipynb` | done |
 | 3 | Regulatory capital (Basel IRB) | `notebooks/03_regulatory_capital.ipynb` | done |
-| 4–10 | Vasicek, Monte Carlo, sectors, sensitivity, allocation, RAROC, stress test | — | to do |
+| 4 | Where the formula comes from (Vasicek, analytic VaR) | `notebooks/04_vasicek.ipynb` | done |
+| 5 | First Monte Carlo (one factor, granularity) | `notebooks/05_monte_carlo.ipynb` | done |
+| 6–10 | Sectors, sensitivity, allocation, RAROC, stress test | — | to do |
 | 11 | Extension: t-copula, importance sampling | — | planned |
 
 ## Repository layout
@@ -29,13 +31,17 @@ src/bc4/             the Python package: all logic lives here
     expected_loss.py expected loss: loan level, by group, decomposition
     economics.py     spread income, operating cost, net income (reused in RAROC)
     basel.py         Basel IRB risk-weight function, regulatory capital, reconciliation
-    utils.py         generic helpers (weighted averages, group tables)
+    vasicek.py       Vasicek one-factor model: conditional PD, default-rate law, ASRF VaR
+    simulation.py    Monte Carlo engine: portfolio, factor model, copula, weighted scenarios, cache
+    risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap)
+    utils.py         generic helpers (weighted averages, group tables, seeded RNG streams)
     plotting.py      shared figure style and sector colours
     reporting.py     unit conversion and table saving
     steps/           one orchestration module per step (run())
 notebooks/           one notebook per step: narrative only, calls src/bc4, writes no files
 outputs/figures/     generated figures   (stepNN_*.png)
 outputs/tables/      generated tables    (stepNN_*.csv, amounts in EUR M)
+outputs/cache/       simulation results reused across runs (git-ignored; python pipeline.py --force-simulation rebuilds)
 tests/               pytest suite
 docs/decisions.md    log of modelling decisions and assumptions
 pipeline.py          runs every implemented step end to end

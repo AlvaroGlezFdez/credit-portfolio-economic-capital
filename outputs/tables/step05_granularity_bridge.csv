@@ -1,0 +1,5 @@
+step,amount_eur_m,cumulative_eur_m,share_of_gap_pct
+Analytic VaR 99.9% (ASRF),47.241,47.241,
++ Rest of the book is not infinitely granular (granular simulation - analytic),0.668,47.908,13.024
++ Six large loans of EUR 20-38 M (actual simulation - granular simulation),4.459,52.367,86.976
+"Simulated VaR 99.9%, actual book",52.367,52.367,

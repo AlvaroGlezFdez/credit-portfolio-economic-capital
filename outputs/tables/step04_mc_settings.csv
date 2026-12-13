@@ -1,0 +1,13 @@
+metric,value,unit
+PD of every loan,1.0,%
+Asset correlation rho,12.0,%
+Loans in the portfolio,10000,count
+Simulated years,50000,count
+Random stream (SeedSequence spawn key),"SEED=20261212, key=(4, 0)",-
+"Std of the default rate, Vasicek (infinitely many loans)",1.082,%
+"Std expected with 10,000 loans (Vasicek + binomial noise)",1.087,%
+Std of the simulated default rates,1.096,%
+Kolmogorov-Smirnov distance to the Vasicek CDF,0.006,-
+"KS 5% critical value, 1.358 / sqrt(years)",0.006,-
+Years with default rate above the analytic 99.9% quantile,55,count
+  expected under the model (0.1% of years),50.0,count

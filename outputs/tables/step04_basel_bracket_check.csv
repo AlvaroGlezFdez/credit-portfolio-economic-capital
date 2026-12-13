@@ -1,0 +1,5 @@
+source,value_pct,abs_diff_vs_conditional_pct,tolerance_pct,matches
+Vasicek conditional PD at y* = N^-1(0.001),14.027,0.0,0.0,True
+"Basel bracket N((N^-1(PD) + sqrt(rho) N^-1(0.999)) / sqrt(1 - rho)), written out",14.027,0.0,0.0,True
+"Step 3 K anatomy, statement worked example (stressed PD)",14.027,0.0,0.0,True
+Case statement (approx. 14%),14.0,0.027,0.05,True

@@ -1,0 +1,5 @@
+economy,y,prob_economy_this_bad_or_worse_pct,return_period_years,pd_pct,rho_pct,conditional_pd_pct,multiplier_vs_pd_x
+Normal economy,0.0,50.0,2.0,1.0,19.278,0.481,0.48
+Recession,-2.0,2.275,43.96,1.0,19.278,5.349,5.35
+"1-in-1,000 economy (statement, y rounded)",-3.09,0.1,999.22,1.0,19.278,14.025,14.02
+"1-in-1,000 economy (exact y* = N^-1(0.001))",-3.0902,0.1,1000.0,1.0,19.278,14.027,14.03

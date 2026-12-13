@@ -126,3 +126,80 @@ Under the case statement's assumptions it would be EUR 65.52 M.
 | 3.E1 | `basel.py`: the formula primitives (`asset_correlation`, `maturity_adjustment`, `conditional_pd`, `stressed_pd`, `capital_k`, …) are vectorised and apply **no** floors or bounds. The regulatory treatment is an `IRBAssumptions` object (PD floor, maturity bounds, confidence level) with presets `HEADLINE`, `STATEMENT`, `FLOOR_ONLY`, `MATURITY_ONLY`. | One code path produces the headline, the reconciliation and (Step 10) stressed PDs. `conditional_pd(pd, rho, y)` is the general Vasicek conditional PD that Step 4 will reuse. |
 | 3.E2 | Loan-level regulatory capital is kept in `step03_loan_capital.csv` (in EUR) and is available in code as `basel.irb_capital(loans)`, for Step 9 (RAROC on regulatory capital). | Requested reuse. |
 | 3.E3 | Shared helpers: `plotting.paired_share_bars` (moved out of Step 2, used again here), `reporting.metric_table`. `plotting.percent_formatter` now drops trailing zeros instead of rounding to whole percent; it previously labelled a 2.5% tick as "2%". Step 1–2 outputs are byte-identical after these changes. | No duplicated chart code; correct axis labels. |
+
+## Step 4 — Where the formula comes from (Vasicek)
+
+**Headline:** under our own economic model (ASRF, 99.9%), the analytic VaR is **EUR 47.24 M** (4.58% of EAD). Minus EL of EUR 4.50 M, that gives analytic economic capital of **EUR 42.74 M** (4.14% of EAD). This is 67% of the Step 3 regulatory capital and 107% of the Board budget.
+
+(a) For the example loan (PD 1%, ρ 19.28%), the conditional PD is 0.48% in a normal economy (y = 0) and 5.35% in a recession (y = −2). In the 1-in-1,000 economy it is **14.03%**, identical to the Basel bracket of Step 3.
+
+(b) For PD 1%, the 99.9% default rate is 4.7% at ρ = 5%, 9.0% at ρ = 12% and 17.6% at ρ = 24%.
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 4.1 | **4(c) (and Step 5) use our own economic model, not the regulatory one.** It uses the bank's estimated PDs with no 0.05% floor: the 70 grade-1 loans keep PD 0.03%. | Economic capital should measure the risk the bank believes it has. The floor is a regulatory prudence add-on, so it appears only in the reconciliation. | CONFIRMED |
+| 4.2 | **Each loan's ρ is the Basel corporate correlation computed from its estimated PD** (`basel.asset_correlation(pd)`), so ρ ranges from 12% to 24%. EAD-weighted, ρ is 20.4%. | Prescribed. It ties the economic model to the regulatory one, so the two differ only by explicit, listed items. | CONFIRMED |
+| 4.3 | **No maturity adjustment.** This is a one-year default-mode model: loss occurs only on default within the year, with no mark-to-market for downgrades. | Prescribed. This is the main source of the gap to regulatory capital (decision 4.9). | CONFIRMED |
+| 4.4 | **Analytic EC = analytic VaR − EL**, with EL from Step 2 (estimated PDs). | Prescribed. EL is covered by pricing and provisions; capital covers the unexpected part. | CONFIRMED |
+| 4.5 | **Confidence level.** The economic model uses `POLICY.confidence_level` (99.9%). The bridge to regulatory capital and the check in (a) use `REGULATORY_CONFIDENCE_LEVEL` (99.9%). | Same separation as decision 3.5. The values are equal today, so there is no numerical effect. | PROPOSED |
+| 4.6 | **Example loan in (a).** ρ = 19.278% comes from the Basel function at PD 1% (the statement rounds it to 19.3%). The table shows both y = −3.09 as printed and the exact y* = N⁻¹(0.001) = −3.0902, which give 14.025% and 14.027%. The check against the Basel bracket uses the exact y*. | The Basel bracket uses N⁻¹(0.999) exactly. The rounded value reproduces the statement's "≈ 14%". | PROPOSED |
+| 4.7 | **The analytic VaR rests on two assumptions, stated explicitly.** **Infinite granularity**: every loan is negligibly small, so idiosyncratic risk diversifies away. **A single systematic factor**: all borrowers depend on one economy, and sector structure is ignored. LGD is deterministic. | These are what make the 99.9% loss equal the conditional EL at y*. Step 5 relaxes granularity with the actual 1,206 loans: the top 10 loans hold 20% of EAD, so the actual VaR should be higher. Step 6 relaxes the single factor with the sector correlation matrix. | PROPOSED |
+| 4.8 | **Monte Carlo check of (b).** The simulation uses PD 1%, ρ 12%, 10,000 loans and 50,000 years. Each loan's latent variable √ρ·Y + √(1−ρ)·ε is simulated directly; the conditional-PD formula is not used, so the check is independent of it. Simulated statistics come with distribution-free 95% intervals (order statistics). The Kolmogorov–Smirnov distance is computed with a continuity correction for the discrete rates. | 50,000 years give about 50 observations beyond the 99.9% quantile, enough for a ±0.5 pp interval. A finite book has slightly more dispersion than the infinitely granular limit: the theoretical standard deviation is 1.087% vs 1.082%, a binomial noise term. | PROPOSED |
+| 4.9 | **Bridge from analytic EC to regulatory capital**, built sequentially so that it passes through both Step 3 figures:<br>• analytic EC 42.74<br>• + maturity adjustment with M as given: +22.78<br>• + 0.03% floor: 0, since no loan is below it<br>• = statement capital 65.52<br>• + 0.05% floor: +0.23<br>• + 5-year cap: −2.21, including the −0.002 interaction<br>• = headline 63.55 (EUR M) | The Basel maturity factor equals 1 at M = 1. Analytic EC is therefore *exactly* the Basel formula with the estimated PD and M = 1, a property that is unit-tested. The whole conceptual gap is the maturity adjustment (the downgrade risk of multi-year loans) plus the regulatory overlays. | PROPOSED |
+| 4.10 | **Sector contributions to the analytic VaR** are sums of the loan terms EAD·LGD·PD_i(y*). | Under ASRF the VaR is additive in loans, and each loan's term is exactly its Euler contribution. Step 8 will compute Euler contributions from the simulation and can be compared with these. | PROPOSED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 4.E1 | **`vasicek.py` is the single source** of the conditional PD (`conditional_pd`, `stressed_pd`). `basel.py` imports both, so `basel.conditional_pd is vasicek.conditional_pd` (unit-tested); this supersedes their location in 3.E1. `vasicek.py` does not import `basel` (no import cycle) and takes ρ as an argument, so Step 7 can pass a flat ρ. Contents: F(x), density, closed-form quantile, standard deviation (bivariate normal), mean (numerical integration), ASRF VaR and the loan-level simulator. | Requested: one formula, one place. Step 3 outputs are byte-identical after the move. |
+| 4.E2 | **Random numbers.** `utils.rng_stream(*key)` returns `default_rng(SeedSequence(SEED, spawn_key=key))`. Step 4's Monte Carlo uses key (4, 0); later steps take their own keys. The simulation draws float32 numbers in blocks of 1,000 years to bound memory, and takes about 10 s in the pipeline. | Independent, reproducible streams: adding a simulation in one step never changes another step's random numbers. |
+| 4.E3 | **Persisted for Step 5:** `step04_analytic_var.csv` in EUR, with columns `key` (`total_ead`, `analytic_var`, `expected_loss`, `analytic_ec`), `measure`, `amount_eur`, `share_of_ead_pct` and `confidence_level_pct`. It is read by `step04_vasicek.load_saved_analytic_var()`, which returns full precision in code via `analytic_var_summary(loans)`. Loan-level terms are saved in `step04_loan_analytic_var.csv` (EUR). | Step 5 compares its simulated VaR with this figure. |
+
+### Observations to carry into later steps (no decision taken yet)
+
+- **Analytic EC exceeds the Board budget.** EC is EUR 42.74 M against a EUR 40 M budget, 107%, even before Step 5 adds concentration risk. The regulatory figure (EUR 63.55 M) is 159% of the budget.
+- **Sector profile of analytic EC.** Retail's EC share is 1.27× its EAD share and Real Estate's 1.15×. Energy (0.73×) and Technology (0.71×) use less EC than their size.
+  - Energy's share falls compared with Step 3 (EC is 58% of its regulatory capital, the lowest ratio). The maturity add-on is gone, and it weighed most on Energy: a quarter of its EAD is 7-year loans, and its PDs are low, which makes the maturity slope b steep.
+
+## Step 5 — First Monte Carlo (one economy for everybody)
+
+**Headline:** 1,000,000 simulated years of the actual book, under the Step 4(c) assumptions.
+
+| Measure | EUR M | 95% CI |
+|---|---|---|
+| EL | 4.50 | |
+| VaR 99% | 28.96 | |
+| **VaR 99.9%** | **52.37** | [51.66, 53.05] |
+| ES 99.9% | 63.86 | [62.81, 64.89] |
+| **EC** | **47.86** | [47.12, 48.55] (4.64% of EAD) |
+
+The simulated VaR is **10.9% above** the analytic VaR of Step 4 (EUR 47.24 M), which lies outside the simulation's interval. The six large loans explain 87% of that gap.
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 5.1 | **S = 1,000,000 scenarios**, in blocks of 10,000 years × 1,206 loans, seeded from `config.SEED`. | Prescribed (the statement's minimum is 200,000). Only about 1,000 years lie beyond VaR 99.9%, so the tail needs many scenarios (see the convergence table). | CONFIRMED |
+| 5.2 | **Same assumptions as Step 4(c):** estimated PDs (no floor), Basel ρ from the estimated PD, one-year default mode, fixed LGD, one factor. | Prescribed. Granularity is then the only difference from the analytic VaR. | CONFIRMED |
+| 5.3 | **Precision of every estimate:**<br>• EL: mean ± 1.96 standard errors.<br>• VaR: distribution-free order-statistics interval, ranks ⌊Sα ∓ 1.96√(Sα(1−α))⌉.<br>• ES 99.9% and EC: percentile bootstrap over scenarios with **1,000 resamples**. | The methods are prescribed; the number of resamples is my choice. A shortcut gives exact results without sorting each resample, so 1,000 resamples take about 25 s. It is exact because VaR and ES only depend on the top scenarios; it matches the full bootstrap to 1e-12 (unit-tested). | PROPOSED (resample count) |
+| 5.4 | **Definitions.**<br>• VaR_α = lower α-quantile of the (weighted) empirical distribution. With equal weights this is the order statistic L₍⌈Sα⌉₎, i.e. `numpy.quantile(..., method="inverted_cdf")`.<br>• ES_α follows Acerbi–Tasche: the average loss over the worst 1−α of probability, splitting the atom at VaR. With equal weights this is the mean of the worst S(1−α) years.<br>• EC = VaR 99.9% − simulated EL. | Standard, coherent definitions that also work with Step 11's importance-sampling weights. Using the simulated EL inside EC keeps VaR and EL from the same sample. | PROPOSED |
+| 5.5 | **Granular book:** each of the six loans with EAD ≥ EUR 20 M is split into **100 equal loans** of EUR 0.20–0.38 M. The pieces keep the original PD, LGD, ρ and sector; total EAD and EL are preserved (unit-tested). | 100 pieces make every piece smaller than the book's median loan (EUR 0.44 M). The rest of the book is untouched. Its largest remaining loan is EUR 13.8 M, so the granular book is still not infinitely granular. | PROPOSED |
+| 5.6 | **Granularity bridge** (EUR M):<br>• analytic VaR 47.24<br>• + 0.67 for the rest of the book (granular simulation − analytic)<br>• + 4.46 for the six large loans (actual − granular simulation)<br>• = simulated VaR 52.37 | The analytic VaR lies inside the granular simulation's interval [47.15, 48.54]: once the six large loans are split, the formula is right. The +0.67 is within Monte Carlo noise and the residual lumpiness of the other 1,200 loans. | PROPOSED |
+| 5.7 | **Common random numbers.** Both books use the same spawn key, so they share the *same* one million economies Y. Each piece of the model (factors, mixing variable, idiosyncratic terms) has its own sub-stream. | The gap between the two simulations then comes from the large loans, not from different random economies. | PROPOSED |
+| 5.8 | **"Tail years"** are the 1,000 scenarios with the largest total loss (worst 0.1%). | Matches the VaR 99.9% level. | PROPOSED |
+| 5.9 | **Convergence** uses the first n scenarios of the same run (50k to 1M), each with its own order-statistics interval. The estimates are therefore nested, not independent. | Shows how the interval narrows with n without re-simulating. The interval half-width is 6.1% of VaR at 50k, 2.7% at the statement's 200k and 1.3% at 1M. It shrinks like 1/√n. | PROPOSED |
+| 5.10 | **Grade default-rate check.** The interval is computed from each scenario's default rate within the grade, so it accounts for the correlation between loans. | Treating loan-level defaults as independent would make the interval too narrow. | PROPOSED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 5.E1 | **`simulation.py` engine**, built from three swappable pieces:<br>• `SimulationPortfolio`<br>• `FactorModel`: loadings β (n × k) and factor correlation Σ. A_i = β_iᵀZ + √(1 − β_iᵀΣβ_i)·ε_i. `single_factor(ρ)` is Step 5; Step 6 passes six sector factors.<br>• a `DependenceModel` protocol: separate methods to draw factors, the mixing variable and the idiosyncratic terms, plus the default thresholds. `GaussianCopula` is Step 5; a Student-t copula will add the mixing variable.<br><br>Outputs per scenario: total loss, loss by sector, factor draws, weight (1/S here), default counts by grade, and default indicators of tracked loans (the six large ones). Every statistic in `risk_measures.py` accepts weights. | Designed for Steps 6–8, 10 and 11, as requested. Sector losses per scenario feed the Euler allocation in Step 8; the weights carry Step 11's importance sampling. |
+| 5.E2 | **Precision and speed.** Latent variables are float32; the threshold error is about 1e-7 relative, so default probabilities are unaffected (all seven grade checks pass). Losses are float64, summed from the sparse default indicators with `bincount`. Runtime: actual book 27 s, granular book 37 s, bootstrap about 25 s. | Steps 6–11 reuse the engine. |
+| 5.E3 | **Cache.** `outputs/cache/step05_{actual,granular}_book.npz`, about 110 MB each, git-ignored. A file is reused only if its key matches. The key is a SHA-256 over: the portfolio, the loadings, the copula, S, the block size, the seed, the spawn key, the groupings, the tracked loans and `ENGINE_VERSION`. `python pipeline.py --force-simulation` re-simulates. Notebooks read the cache but never write it. | Steps 6–8 can reuse the simulation. Outputs are byte-identical whether or not the cache was used. |
+| 5.E4 | **`risk_measures.py`** is the single source of VaR, ES, mean, standard error and CIs. Step 4's Monte Carlo check now uses it too. As a result, Step 4's 99.9% interval moves from [8.76, 9.68]% to [8.70, 9.67]%, because the shared function uses the textbook 1-based ranks. The simulated quantiles themselves did not change. | No duplicated estimators; the same definitions everywhere. |
+
+### Observations to carry into later steps (no decision taken yet)
+
+- **Simulated EC (EUR 47.9 M) is 120% of the EUR 40 M Board budget** and 75% of the regulatory capital (EUR 63.5 M), even with a single factor.
+- **Concentration matters in the tail.** The six large loans are 16.5% of EAD but 29.5% of the loss in the worst 0.1% of years. In 93% of those years at least one of them defaults; in an average year only 4.8% do.
+- **Selection effect.** P0093 (EUR 38 M, PD 0.25%) defaults in 21.8% of the tail years. That is 87× its PD and 3.4× its conditional PD at y* (6.4%). The worst years are partly worst *because* a large loan defaulted, which is exactly what the formula cannot see.

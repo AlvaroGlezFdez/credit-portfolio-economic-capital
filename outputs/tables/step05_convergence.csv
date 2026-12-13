@@ -1,0 +1,6 @@
+n_scenarios,scenarios_beyond_var,var_999_eur_m,ci95_low_eur_m,ci95_high_eur_m,ci95_width_eur_m,ci95_half_width_of_estimate_pct,analytic_inside_ci95
+50000,50,52.919,49.93,56.361,6.431,6.076,False
+100000,100,52.682,50.488,54.091,3.603,3.42,False
+200000,200,53.158,51.691,54.535,2.843,2.675,False
+500000,500,52.813,51.867,53.678,1.81,1.714,False
+1000000,1000,52.367,51.662,53.05,1.388,1.326,False
