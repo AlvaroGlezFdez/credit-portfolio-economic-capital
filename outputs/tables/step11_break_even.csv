@@ -1,0 +1,3 @@
+target,level_eur_m,break_even_nu,break_even_nu_ci95_low,break_even_nu_ci95_high,resamples_with_crossing_pct,interpretation
+EC = EUR 40 M,40.0,88.7819,81.1037,101.7038,100.0,EC exceeds EUR 40 M for every nu below the break-even
+P(L > EUR 40 M + baseline EL) = 0.1% (VaR = EUR 40 M + EL),44.497,88.821,81.066,101.7686,100.0,"losses beat the budget more often than 1 year in 1,000 for every nu below the break-even"

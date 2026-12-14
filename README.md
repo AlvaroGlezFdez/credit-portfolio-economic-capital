@@ -10,6 +10,15 @@ It follows the ten steps of *Business Case 4* (Management and Production Models,
 extension (Step 11): a t-copula for tail dependence and importance sampling for precise tail
 estimates; optionally, capital-constrained portfolio optimisation.
 
+**The extension in one paragraph.** The Gaussian copula of Steps 5–10 has no tail dependence:
+extreme defaults become independent in the limit. Step 11 replaces it with a Student-t copula
+(same correlations and PDs, plus a common "panic" shock per year; ν = 8 as the central
+assumption, grid ν = 4 to ∞) and adds importance sampling (a defensive mixture that shifts the
+sector factors and tilts the panic shock), which cuts the variance of the tail estimates by a
+factor of 14–87 for economic capital at the same 1,000,000 years. Economic capital rises from
+EUR 35.4 M (Gaussian) to EUR 87.9 M at ν = 8; the EUR 40 M budget holds only for ν above about 89.
+The sector analysis, RAROC and stress test of Steps 8–10 are re-run under the t copula.
+
 | Step | Topic | Notebook | Status |
 |---|---|---|---|
 | 1 | First look at the data | `notebooks/01_portfolio.ipynb` | done |
@@ -21,8 +30,8 @@ estimates; optionally, capital-constrained portfolio optimisation.
 | 7 | How sensitive is the answer to correlation? | `notebooks/07_sensitivity.ipynb` | done |
 | 8 | Concentration and who uses the cushion | `notebooks/08_allocation.ipynb` | done |
 | 9 | Are we paid enough? (RAROC) | `notebooks/09_raroc.ipynb` | done |
-| 10 | Stress test, real-world check (Santander Pillar 3) and memo | `notebooks/10_stress_benchmark.ipynb`, `report/memo_committee.md` (draft) | done |
-| 11 | Extension: t-copula, importance sampling | — | planned |
+| 10 | Stress test, real-world check (Santander Pillar 3) and memo | `notebooks/10_stress_benchmark.ipynb`, `report/memo_committee.md` (draft, updated in Step 11) | done |
+| 11 | Extension: t-copula, importance sampling | `notebooks/11_extension_t_copula.ipynb` | done |
 
 ## Repository layout
 
@@ -38,12 +47,17 @@ src/bc4/             the Python package: all logic lives here
     basel.py         Basel IRB risk-weight function, regulatory capital, reconciliation
     vasicek.py       Vasicek one-factor model: conditional PD, default-rate law, ASRF VaR
     simulation.py    Monte Carlo engine: portfolio, factor models (one factor or correlated sectors,
-                     Cholesky), copula, weighted scenarios, cache; many models on the same
-                     random numbers (simulate_many, simulate_variants for PD stress); loan defaults of chosen scenarios
-                     re-generated from the seed (replay_defaults)
-    risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap, paired bootstrap);
-                     exceedance probabilities with exact binomial intervals
+                     Cholesky), copulas (Gaussian, Student-t), importance sampling with likelihood-ratio
+                     weights, cache; many models on the same random numbers (simulate_many,
+                     simulate_variants for PD stress, simulate_systems for several copulas); loan defaults
+                     of chosen scenarios re-generated from the seed (replay_defaults)
+    importance.py    importance-sampling design: design point, mean shift and mixing tilt, pilot tuning,
+                     weight diagnostics (Step 11)
+    risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap, paired bootstrap,
+                     asymptotic intervals valid for weighted samples); exceedance probabilities with exact
+                     binomial intervals; effective sample size
     allocation.py    Euler allocation of the tail (ES) to sectors, grades or loans; bootstrap of the tail weights
+                     (also for weighted samples)
     raroc.py         RAROC, hurdle spreads, the Step 9 action rule, exit-to-hurdle analysis
     utils.py         generic helpers (weighted averages, group tables, seeded RNG streams)
     plotting.py      shared figure style and sector colours
@@ -55,7 +69,7 @@ outputs/tables/      generated tables    (stepNN_*.csv, amounts in EUR M)
 outputs/cache/       simulation results reused across runs (git-ignored; python pipeline.py --force-simulation rebuilds)
 tests/               pytest suite
 docs/decisions.md    log of modelling decisions and assumptions
-report/              memo to the Risk Committee (Step 10, draft until Step 11)
+report/              memo to the Risk Committee (Step 10, updated in Step 11; draft for review)
 pipeline.py          runs every implemented step end to end
 ```
 

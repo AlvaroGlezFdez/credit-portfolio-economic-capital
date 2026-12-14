@@ -312,3 +312,36 @@ def test_step10_stress_small_run() -> None:
     step3_density = 100 * bs.irb_capital(data.loans)["rwa_eur"].sum() / data.loans["ead"].sum()
     assert bridge.iloc[0]["rwa_density_pct"] == pytest.approx(step3_density)
     assert t["rho_sensitivity"]["ec_difference_eur"].lt(0).all()  # recomputing rho lowers capital under stress
+
+
+def test_step11_t_copula_small_run() -> None:
+    """Step 11 on the real book: 20,000 scenarios, small pilots and resamples (no cache, nothing written)."""
+    import numpy as np
+
+    from bc4.steps import step09_raroc as s9
+    from bc4.steps import step11_t_copula as s11
+
+    res = s11.run(save=False, close_figures=True, n_scenarios=20_000, n_pilot=20_000, n_tune=10_000, n_replications=4,
+                  replication_size=10_000, n_resamples=50, n_weighted=30)
+    assert res.runs is not None and not any(res.runs.from_cache.values())
+    t = res.tables
+    head = t["headline"].set_index("key")
+    # the t copula keeps every PD, so EL matches the Gaussian; the tail is fatter
+    assert head.loc["t_is", "el_eur"] == pytest.approx(head.loc["gauss", "el_eur"], rel=0.05)
+    assert head.loc["t_is", "ec_eur"] > 1.5 * head.loc["gauss", "ec_eur"]
+    assert head.loc["t_one_is", "ec_eur"] > head.loc["gauss_one", "ec_eur"]
+    nu = t["nu_sensitivity"]
+    assert nu["nu"].iloc[-1] == np.inf and (np.diff(nu["ec_eur"]) < 0).all()  # less tail dependence, less capital
+    assert (np.diff(nu["tail_dependence_within_sector_pct"].iloc[:-1]) < 0).all()
+    assert nu["tail_dependence_within_sector_pct"].iloc[-1] == 0
+    for name in ("t8_is", "gauss_is", "t8_one_is"):
+        _, w = res.runs.systems.variant(name)
+        assert w.sum() == pytest.approx(1.0) and (w > 0).all()
+    diag = t["is_diagnostics"]
+    assert diag["likelihood_ratio_mean"].sub(1).abs().lt(0.05).all()
+    assert diag["max_likelihood_ratio"].le(1 / (1 - s11.IS_SHARE) + 1e-9).all()
+    sectors = t["sector_business"]
+    body = sectors[sectors["sector"] != s9.TOTAL]
+    assert body["ec_share_t_pct"].sum() == pytest.approx(100.0, abs=1e-6)
+    assert body["ec_t_eur"].sum() == pytest.approx(head.loc["t_is", "ec_eur"], rel=1e-6)
+    assert set(res.figures) == {"ec_comparison", "ec_vs_nu", "loss_tails", "tail_mixing", "ci_widths", "sector_shares"}

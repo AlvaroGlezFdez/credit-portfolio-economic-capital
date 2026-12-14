@@ -147,7 +147,8 @@ class TailBootstrap:
 
 
 def bootstrap_tail_weights(series: Sequence[ArrayLike], alphas: Sequence[float], n_resamples: int,
-                           rng: np.random.Generator) -> dict[tuple[int, float], TailBootstrap]:
+                           rng: np.random.Generator,
+                           weights: Sequence[ArrayLike | None] | None = None) -> dict[tuple[int, float], TailBootstrap]:
     """Paired bootstrap of the tail weights of several loss series at several levels.
 
     Every resample draws one set of scenario indices, shared by all series and
@@ -157,11 +158,16 @@ def bootstrap_tail_weights(series: Sequence[ArrayLike], alphas: Sequence[float],
     scenarios of each series are needed: a resample's tail always lies among
     them (checked). Equal weights only.
 
+    ``weights`` (one array, or ``None``, per series) switches to the weighted
+    version for importance-sampling runs (:func:`_bootstrap_tail_weights_weighted`).
+
     Returns
     -------
     dict
         ``(series position, alpha) -> TailBootstrap``.
     """
+    if weights is not None:
+        return _bootstrap_tail_weights_weighted(series, weights, alphas, n_resamples, rng)
     xs = [np.asarray(x, dtype=np.float64).ravel() for x in series]
     n = xs[0].size
     if any(x.size != n for x in xs):
@@ -195,3 +201,141 @@ def bootstrap_tail_weights(series: Sequence[ArrayLike], alphas: Sequence[float],
             res.es[b] = q @ top
             res.el[b] = el[i]
     return out
+
+
+def _bootstrap_tail_weights_weighted(series: Sequence[ArrayLike], weights: Sequence[ArrayLike | None],
+                                     alphas: Sequence[float], n_resamples: int,
+                                     rng: np.random.Generator) -> dict[tuple[int, float], TailBootstrap]:
+    """Paired bootstrap of the tail weights of weighted series (see :func:`bc4.risk_measures._bootstrap_paired_weighted`).
+
+    A scenario drawn ``t`` times carries ``t x w``; weights are renormalised
+    within each resample. The tail of every resample must lie inside the top
+    scenarios of :func:`bc4.risk_measures.top_by_tail_weight` (checked).
+    """
+    if len(weights) != len(series):
+        raise ValueError("one weight array (or None) per series")
+    data = [rm._prepare(x, w) for x, w in zip(series, weights, strict=True)]
+    weighted_losses = [w * x for x, w in data]
+    n = data[0][0].size
+    if any(x.size != n for x, _ in data):
+        raise ValueError("all series must have the same number of scenarios")
+    prepared = {}
+    for i, (x, w) in enumerate(data):
+        for a in alphas:
+            rm._check_level(a)
+            top_idx = rm.top_by_tail_weight(x, w, a)
+            prepared[(i, a)] = (top_idx, x[top_idx], w[top_idx])
+    out = {key: TailBootstrap(top_idx=t, q=np.empty((n_resamples, t.size)), var=np.empty(n_resamples),
+                              es=np.empty(n_resamples), el=np.empty(n_resamples))
+           for key, (t, _, _) in prepared.items()}
+    for b in range(n_resamples):
+        idx = rng.integers(0, n, size=n)
+        times = np.bincount(idx, minlength=n).astype(np.float64)
+        totals = [float(times @ w) for _, w in data]
+        el = [float(times @ wx) / t for wx, t in zip(weighted_losses, totals, strict=True)]
+        for (i, a), (top_idx, top, wtop) in prepared.items():
+            wt = times[top_idx] * wtop / totals[i]
+            w_top = float(wt.sum())
+            if 1.0 - w_top >= a - 1e-12:
+                raise RuntimeError("resample tail outside the top scenarios; increase the tail-weight multiple")
+            cdf = 1.0 - (w_top - np.cumsum(wt))
+            q = _tail_weights_sorted(top, wt, cdf, a)
+            res = out[(i, a)]
+            res.q[b] = q
+            res.var[b] = top[rm._var_index(cdf, a)]
+            res.es[b] = q @ top
+            res.el[b] = el[i]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# One-pass weighted bootstrap of tail statistics and contributions (importance sampling)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class WeightedTailDraws:
+    """Bootstrap draws of a set of weighted loss series.
+
+    Attributes
+    ----------
+    stats : dict
+        ``alpha -> array (B, n_series, 4)`` of ``[EL, VaR_a, ES_a, VaR_a - EL]``.
+    contributions : dict
+        ``series position -> array (B, k)``: ES contributions ``E[L_c | tail]``
+        of that series' components at the first level of ``alphas``.
+    es : dict
+        ``series position -> array (B,)``: the matching ES (to turn contributions into shares).
+    """
+
+    stats: dict[float, FloatArray]
+    contributions: dict[int, FloatArray]
+    es: dict[int, FloatArray]
+
+
+def bootstrap_weighted_tails(series: Sequence[ArrayLike], weights: Sequence[ArrayLike | None], alphas: Sequence[float],
+                             n_resamples: int, rng: np.random.Generator,
+                             components: dict[int, ArrayLike] | None = None) -> WeightedTailDraws:
+    """Paired bootstrap of tail statistics at several levels, and of Euler contributions, in one pass.
+
+    Built for importance-sampling runs, whose tail is spread over hundreds of
+    thousands of scenarios with small weights: nothing of size ``(B, M)`` is
+    stored. Each resample draws ``S`` indices with replacement (shared by every
+    series); a scenario drawn ``t`` times carries ``t x w``, renormalised
+    within the resample. Per series, the top scenarios of
+    :func:`bc4.risk_measures.top_by_tail_weight` at the lowest level are sorted
+    once; every level and the contributions use the same resampled CDF.
+    Contributions (``components[i]``, shape ``(S, k)``, a partition of series
+    ``i``) are computed at ``alphas[0]``. Equal weights are allowed (``None``).
+
+    Raises
+    ------
+    RuntimeError
+        If a resample's tail falls outside the kept top scenarios (practically impossible).
+    """
+    if len(weights) != len(series):
+        raise ValueError("one weight array (or None) per series")
+    if not alphas:
+        raise ValueError("at least one level")
+    for a in alphas:
+        rm._check_level(a)
+    a_low = min(alphas)
+    comps = dict(components or {})
+    prepared = []
+    n = None
+    for i, (x_raw, w_raw) in enumerate(zip(series, weights, strict=True)):
+        x, w = rm._prepare(x_raw, w_raw)
+        if n is not None and x.size != n:
+            raise ValueError("all series must have the same number of scenarios")
+        n = x.size
+        top_idx = rm.top_by_tail_weight(x, w, a_low)
+        comp_top = None
+        if i in comps:
+            c = np.asarray(comps[i], dtype=np.float64)
+            if c.ndim != 2 or c.shape[0] != n:
+                raise ValueError("components must have shape (n_scenarios, k)")
+            comp_top = c[top_idx]
+        prepared.append((w, w * x, top_idx, x[top_idx], w[top_idx], comp_top))
+    assert n is not None
+    stats = {a: np.empty((n_resamples, len(prepared), 4)) for a in alphas}
+    contrib = {i: np.empty((n_resamples, p[5].shape[1])) for i, p in enumerate(prepared) if p[5] is not None}
+    es_out = {i: np.empty(n_resamples) for i in contrib}
+    for b in range(n_resamples):
+        idx = rng.integers(0, n, size=n)
+        times = np.bincount(idx, minlength=n).astype(np.float64)
+        for i, (w, wx, top_idx, top, wtop, comp_top) in enumerate(prepared):
+            total = float(times @ w)
+            el = float(times @ wx) / total
+            wt = times[top_idx] * wtop / total
+            w_top = float(wt.sum())
+            if 1.0 - w_top >= a_low - 1e-12:
+                raise RuntimeError("resample tail outside the top scenarios; increase the tail-weight multiple")
+            cdf = 1.0 - (w_top - np.cumsum(wt))
+            for a in alphas:
+                var = float(top[rm._var_index(cdf, a)])
+                stats[a][b, i] = (el, var, rm._es_sorted(top, wt, cdf, a), var - el)
+            if comp_top is not None:
+                q = _tail_weights_sorted(top, wt, cdf, alphas[0])
+                contrib[i][b] = q @ comp_top
+                es_out[i][b] = float(q @ top)
+    return WeightedTailDraws(stats=stats, contributions=contrib, es=es_out)

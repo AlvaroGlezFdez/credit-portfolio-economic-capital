@@ -14,10 +14,12 @@ The engine combines three independent, swappable pieces:
   matrix, drawn via Cholesky) with each loan loading on its own sector.
 * A dependence model (:class:`DependenceModel` protocol): draws the
   systematic factors, the idiosyncratic terms and, if any, a common mixing
-  variable, and gives the default thresholds. Step 5 uses
-  :class:`GaussianCopula`. Step 11's Student-t copula will add a mixing
-  variable ``W ~ chi2_nu / nu`` (``A_i -> A_i / sqrt(W)``) and Student-t
-  thresholds.
+  variable, and gives the default thresholds. Steps 5-10 use
+  :class:`GaussianCopula`. Step 11's :class:`StudentTCopula` adds a mixing
+  variable ``chi2_nu / nu`` per scenario (``A_i -> A_i / sqrt(chi2_nu / nu)``)
+  and Student-t thresholds. :class:`ImportanceSampling` wraps either one: it
+  shifts the mean of the independent factor normals and scales the chi-square
+  draw, and gives each scenario its likelihood ratio.
 
 Each piece draws from its own random stream, all derived from
 :data:`bc4.config.SEED` and a spawn key. Each independent factor normal
@@ -32,9 +34,10 @@ Two simulations with the same key therefore share:
 These common random numbers make comparisons isolate the change in the
 portfolio or the model.
 
-Every result carries a weight per scenario (``1 / S`` here; Step 11's
-importance sampling will change them). Every statistic in
-:mod:`bc4.risk_measures` accepts weights.
+Every result carries a weight per scenario: ``1 / S`` for plain Monte Carlo;
+under importance sampling, the likelihood ratios normalised to sum to one
+(self-normalised estimator). Every statistic in :mod:`bc4.risk_measures` and
+:mod:`bc4.allocation` accepts weights.
 
 Performance: scenarios are processed in blocks (default 10,000 x loans).
 Latent variables are float32 (a relative error of about 1e-7 in the default
@@ -56,7 +59,9 @@ from typing import Protocol
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
-from scipy.stats import norm
+from scipy.linalg import solve_triangular
+from scipy.stats import chi2, norm
+from scipy.stats import t as student_t
 
 from bc4 import config
 
@@ -331,6 +336,10 @@ class DependenceModel(Protocol):
         """Default thresholds: loan ``i`` defaults iff ``A_i < threshold_i``."""
         ...
 
+    def log_likelihood_ratio(self, z: FloatArray, mixing: FloatArray | None, factor_model: FactorModel) -> FloatArray | None:
+        """Log of the likelihood ratio (original over sampling density) per scenario; ``None`` for plain Monte Carlo."""
+        ...
+
 
 @dataclass(frozen=True)
 class GaussianCopula:
@@ -353,6 +362,182 @@ class GaussianCopula:
     def thresholds(self, pd_: FloatArray) -> FloatArray:
         return norm.ppf(pd_)
 
+    def log_likelihood_ratio(self, z: FloatArray, mixing: FloatArray | None, factor_model: FactorModel) -> FloatArray | None:
+        return None
+
+
+@dataclass(frozen=True)
+class StudentTCopula:
+    """Student-t dependence with ``nu`` degrees of freedom (Step 11).
+
+    The Gaussian latent variable ``X_i`` of the factor model (same factors,
+    same idiosyncratic draws) is divided by ``sqrt(V / nu)`` with
+    ``V ~ chi2_nu`` drawn once per scenario and shared by every loan:
+    ``A_i = sqrt(W) X_i`` with ``W = nu / V``. The vector ``A`` is then
+    multivariate Student-t with the same correlation matrix. The threshold
+    ``t_nu^-1(PD_i)`` keeps each loan's default probability exactly at
+    ``PD_i``, because each ``A_i`` is a standard Student-t variable; only the
+    dependence changes.
+
+    ``V`` is drawn by inversion, ``V = F^-1_{chi2_nu}(U)``, from one uniform
+    per scenario on the mixing stream. Two copulas with different ``nu`` and the
+    same spawn key therefore share ``U`` (and the factors and the idiosyncratic
+    draws): common random numbers across ``nu``.
+    """
+
+    nu: float
+
+    def __post_init__(self) -> None:
+        if not (np.isfinite(self.nu) and self.nu > 0):
+            raise ValueError("nu must be a positive finite number (use GaussianCopula for nu = infinity)")
+
+    @property
+    def name(self) -> str:
+        """Label, part of the cache key."""
+        return f"student-t(nu={float(self.nu)!r})"
+
+    def draw_factors(self, rngs: Sequence[np.random.Generator], n: int, factor_model: FactorModel) -> FloatArray:
+        return GaussianCopula().draw_factors(rngs, n, factor_model)
+
+    def draw_mixing(self, rng: np.random.Generator, n: int) -> FloatArray | None:
+        # U in (0, 1) strictly (random() is k / 2^53 with k < 2^53), so V is finite and positive.
+        u = rng.random(n) + 2.0**-54
+        return chi2.ppf(u, self.nu) / self.nu
+
+    def draw_idiosyncratic(self, rng: np.random.Generator, n: int, n_loans: int) -> NDArray[np.float32]:
+        return GaussianCopula().draw_idiosyncratic(rng, n, n_loans)
+
+    def thresholds(self, pd_: FloatArray) -> FloatArray:
+        return student_t.ppf(pd_, self.nu)
+
+    def log_likelihood_ratio(self, z: FloatArray, mixing: FloatArray | None, factor_model: FactorModel) -> FloatArray | None:
+        return None
+
+
+#: Lower bound on the chi-square scale of a pure (share = 1) importance sampler: at or below 1/2 the
+#: likelihood ratio has an infinite second moment. A defensive mixture (share < 1) bounds the ratio instead.
+MIN_MIXING_SCALE_PURE: float = 0.5
+
+
+def _shifted_rows(n: int, share: float) -> NDArray[np.bool_]:
+    """Rows of a block drawn from the shifted component: ``floor(n x share)`` of them, evenly spread."""
+    j = np.arange(n, dtype=np.float64)
+    return (np.floor((j + 1.0) * share) - np.floor(j * share)) > 0.5
+
+
+@dataclass(frozen=True)
+class ImportanceSampling:
+    """Defensive-mixture importance sampling around a Gaussian or Student-t copula (Step 11).
+
+    A fixed share ``pi`` of the scenarios of every block (evenly spread) is
+    drawn from a *shifted* distribution; the others from the original one
+    (Hesterberg's defensive mixture with deterministic allocation, Owen and
+    Zhou 2000). The shifted distribution changes two things and nothing else:
+
+    * **Mean shift of the factors.** The independent factor normals are drawn
+      from ``N(mu, I)`` instead of ``N(0, I)`` (``u = u_0 + mu``, with ``u_0``
+      the base draws), so that ``Z = L u`` lands in bad economies more often.
+    * **Scale of the chi-square** (Student-t only). ``V`` is drawn as
+      ``s x chi2_nu``, ``0 < s <= 1``: small ``V``, i.e. a large ``W``, a
+      "panic" year, becomes more frequent. This is an exponential tilt of
+      the gamma distribution.
+
+    The idiosyncratic draws are not changed. With ``r(u, V)`` the density
+    ratio shifted / original,
+
+    ``r = exp(mu' u - mu' mu / 2) x s^(-nu/2) exp(-V (1 - s) / (2 s))``,
+
+    every scenario's likelihood ratio (original over sampling density) is
+    ``1 / (1 - pi + pi r)``. It is bounded by ``1 / (1 - pi)``, whatever the
+    shift, so the weights stay well behaved also far in the tail. ``pi = 1``
+    is the pure shift (ratio ``1 / r``), for which ``s`` must exceed 1/2. The
+    ratio's mean under the sampling distribution is one. With ``mu = 0`` and
+    ``s = 1`` the draws, losses and weights equal the base copula's exactly.
+    """
+
+    base: GaussianCopula | StudentTCopula
+    factor_shift: tuple[float, ...]
+    mixing_scale: float = 1.0
+    share: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not np.all(np.isfinite(self.factor_shift)):
+            raise ValueError("factor_shift must be finite")
+        if not 0.0 < self.share <= 1.0:
+            raise ValueError("share must lie in (0, 1]")
+        low = MIN_MIXING_SCALE_PURE if self.share == 1.0 else 0.0
+        if not low < self.mixing_scale <= 1.0:
+            raise ValueError(f"mixing_scale must lie in ({low}, 1] (share {self.share})")
+        if self.mixing_scale != 1.0 and self.nu is None:
+            raise ValueError("a chi-square scale needs a Student-t base copula")
+
+    @property
+    def nu(self) -> float | None:
+        """Degrees of freedom of the base copula (``None`` for the Gaussian)."""
+        return getattr(self.base, "nu", None)
+
+    @property
+    def is_identity(self) -> bool:
+        """True when the sampling distribution equals the base copula's (no shift, no scale)."""
+        return not any(m != 0.0 for m in self.factor_shift) and self.mixing_scale == 1.0
+
+    @property
+    def name(self) -> str:
+        """Label, part of the cache key (exact values of the shift, scale and share)."""
+        shift = ",".join(repr(float(m)) for m in self.factor_shift)
+        return f"{self.base.name}|IS(mu=[{shift}],s={float(self.mixing_scale)!r},pi={float(self.share)!r})"
+
+    def _check(self, factor_model: FactorModel) -> None:
+        if len(self.factor_shift) != factor_model.n_factors:
+            raise ValueError(f"factor_shift has {len(self.factor_shift)} entries for {factor_model.n_factors} factors")
+
+    def draw_factors(self, rngs: Sequence[np.random.Generator], n: int, factor_model: FactorModel) -> FloatArray:
+        self._check(factor_model)
+        k = factor_model.n_factors
+        u = np.column_stack([rngs[j].standard_normal(n) for j in range(k)])
+        if any(m != 0.0 for m in self.factor_shift):
+            rows = _shifted_rows(n, self.share)
+            u[rows] += np.asarray(self.factor_shift, dtype=np.float64)
+        return u if k == 1 else u @ factor_model.cholesky.T
+
+    def draw_mixing(self, rng: np.random.Generator, n: int) -> FloatArray | None:
+        m = self.base.draw_mixing(rng, n)
+        if m is None or self.mixing_scale == 1.0:
+            return m
+        rows = _shifted_rows(n, self.share)
+        m[rows] *= self.mixing_scale
+        return m
+
+    def draw_idiosyncratic(self, rng: np.random.Generator, n: int, n_loans: int) -> NDArray[np.float32]:
+        return self.base.draw_idiosyncratic(rng, n, n_loans)
+
+    def thresholds(self, pd_: FloatArray) -> FloatArray:
+        return self.base.thresholds(pd_)
+
+    def log_density_ratio(self, z: FloatArray, mixing: FloatArray | None, factor_model: FactorModel) -> FloatArray:
+        """``log r``: log density of the shifted component over the original one, per scenario."""
+        self._check(factor_model)
+        mu = np.asarray(self.factor_shift, dtype=np.float64)
+        # mu' u with u = L^-1 z, computed as (L^-T mu)' z
+        eta = mu if factor_model.n_factors == 1 else solve_triangular(factor_model.cholesky.T, mu, lower=False)
+        out = np.asarray(z, dtype=np.float64) @ eta - 0.5 * float(mu @ mu)
+        s = self.mixing_scale
+        if s != 1.0:
+            if mixing is None:
+                raise ValueError("a chi-square scale needs the mixing draws")
+            nu = float(self.nu)  # type: ignore[arg-type]
+            v = nu * np.asarray(mixing, dtype=np.float64)  # the drawn chi-square
+            out = out - 0.5 * nu * np.log(s) - v * (1.0 - s) / (2.0 * s)
+        return out
+
+    def log_likelihood_ratio(self, z: FloatArray, mixing: FloatArray | None, factor_model: FactorModel) -> FloatArray | None:
+        if self.is_identity:
+            return None  # the sampling distribution is the original one: equal weights, exactly
+        log_r = self.log_density_ratio(z, mixing, factor_model)
+        if self.share == 1.0:
+            return -log_r
+        return -np.logaddexp(np.log1p(-self.share), np.log(self.share) + log_r)
+
 
 # ---------------------------------------------------------------------------
 # Results
@@ -372,7 +557,8 @@ class SimulationResult:
     factors : numpy.ndarray
         Systematic factor draws, shape ``(S, n_factors)``.
     weights : numpy.ndarray
-        Scenario weights, shape ``(S,)``, summing to one.
+        Scenario weights, shape ``(S,)``, summing to one: ``1 / S``, or the
+        normalised likelihood ratios under importance sampling.
     n_defaults : numpy.ndarray
         Number of defaults per scenario.
     loan_default_counts : numpy.ndarray
@@ -381,6 +567,9 @@ class SimulationResult:
         For each requested grouping, defaults per scenario and group, shape ``(S, n_groups)``.
     tracked_defaults : numpy.ndarray
         Default indicators of the tracked loans, shape ``(S, n_tracked)``.
+    mixing : numpy.ndarray
+        The mixing draw per scenario, ``V / nu`` (Student-t copula), shape
+        ``(S,)``; empty for the Gaussian copula. ``W = 1 / mixing``.
     meta : dict
         Settings, fingerprints and runtime.
     """
@@ -393,6 +582,7 @@ class SimulationResult:
     loan_default_counts: NDArray[np.int64]
     group_default_counts: dict[str, NDArray[np.int32]] = field(default_factory=dict)
     tracked_defaults: NDArray[np.bool_] = field(default_factory=lambda: np.zeros((0, 0), dtype=bool))
+    mixing: FloatArray = field(default_factory=lambda: np.zeros(0))
     meta: dict[str, object] = field(default_factory=dict)
 
     @property
@@ -407,7 +597,8 @@ class SimulationResult:
             total_loss=self.total_loss[:n], sector_loss=self.sector_loss[:n], factors=self.factors[:n],
             weights=w / w.sum(), n_defaults=self.n_defaults[:n], loan_default_counts=np.zeros(0, dtype=np.int64),
             group_default_counts={k: v[:n] for k, v in self.group_default_counts.items()},
-            tracked_defaults=self.tracked_defaults[:n], meta={**self.meta, "n_scenarios": n, "subset_of": self.n_scenarios},
+            tracked_defaults=self.tracked_defaults[:n], mixing=self.mixing[:n],
+            meta={**self.meta, "n_scenarios": n, "subset_of": self.n_scenarios},
         )
 
     def save(self, path: Path) -> Path:
@@ -416,7 +607,7 @@ class SimulationResult:
         arrays = {
             "total_loss": self.total_loss, "sector_loss": self.sector_loss, "factors": self.factors,
             "weights": self.weights, "n_defaults": self.n_defaults, "loan_default_counts": self.loan_default_counts,
-            "tracked_defaults": self.tracked_defaults, "meta_json": np.array(json.dumps(self.meta)),
+            "tracked_defaults": self.tracked_defaults, "mixing": self.mixing, "meta_json": np.array(json.dumps(self.meta)),
         }
         arrays.update({f"group__{k}": v for k, v in self.group_default_counts.items()})
         np.savez(path, **arrays)
@@ -430,7 +621,8 @@ class SimulationResult:
             return cls(
                 total_loss=z["total_loss"], sector_loss=z["sector_loss"], factors=z["factors"], weights=z["weights"],
                 n_defaults=z["n_defaults"], loan_default_counts=z["loan_default_counts"], group_default_counts=groups,
-                tracked_defaults=z["tracked_defaults"], meta=json.loads(str(z["meta_json"])),
+                tracked_defaults=z["tracked_defaults"], mixing=z["mixing"] if "mixing" in z.files else np.zeros(0),
+                meta=json.loads(str(z["meta_json"])),
             )
 
 
@@ -471,8 +663,8 @@ def _default_blocks(
     spawn_key: Sequence[int],
     block_size: int,
     seed: int,
-) -> Iterator[tuple[slice, FloatArray, NDArray[np.bool_]]]:
-    """The scenario blocks of a simulation: ``(slice, factor draws Z, default indicators)``.
+) -> Iterator[tuple[slice, FloatArray, FloatArray | None, NDArray[np.bool_]]]:
+    """The scenario blocks of a simulation: ``(slice, factor draws Z, mixing draws or None, default indicators)``.
 
     The single source of the random draws for :func:`simulate` and
     :func:`replay_defaults`, so both see exactly the same numbers.
@@ -497,7 +689,7 @@ def _default_blocks(
         a += z.astype(np.float32) @ beta.T
         if mixing is not None:
             a /= np.sqrt(mixing).astype(np.float32)[:, None]
-        yield slice(start, start + b), z, a < thr
+        yield slice(start, start + b), z, mixing, a < thr
 
 
 def simulate(
@@ -557,9 +749,21 @@ def simulate(
     loan_counts = np.zeros(n, dtype=np.int64)
     group_counts = {k: np.empty((n_scenarios, g), dtype=np.int32) for k, g in n_groups.items()}
     tracked = np.empty((n_scenarios, track_idx.size), dtype=bool)
+    mixing_all: FloatArray | None = None
+    log_lr: FloatArray | None = None
+    llr_fn = getattr(copula, "log_likelihood_ratio", None)
 
-    for sl, z, default in _default_blocks(portfolio, factor_model, copula, n_scenarios, spawn_key, block_size, seed):
+    for sl, z, mixing, default in _default_blocks(portfolio, factor_model, copula, n_scenarios, spawn_key, block_size, seed):
         b = sl.stop - sl.start
+        if mixing is not None:
+            if mixing_all is None:
+                mixing_all = np.empty(n_scenarios)
+            mixing_all[sl] = mixing
+        llr = llr_fn(z, mixing, factor_model) if llr_fn is not None else None
+        if llr is not None:
+            if log_lr is None:
+                log_lr = np.zeros(n_scenarios)
+            log_lr[sl] = llr
         rows, cols = np.nonzero(default)
         factors[sl] = z
         sector_loss[sl] = np.bincount(rows * n_sec + portfolio.sector[cols], weights=exposure[cols],
@@ -580,10 +784,23 @@ def simulate(
         "key": simulation_key(portfolio, factor_model, copula, n_scenarios, block_size, spawn_key, seed, groups,
                               track_idx if track is not None else None),
     }
-    return SimulationResult(total_loss=total, sector_loss=sector_loss, factors=factors,
-                            weights=np.full(n_scenarios, 1.0 / n_scenarios), n_defaults=n_def,
+    weights = _normalised_weights(log_lr, n_scenarios)
+    if log_lr is not None:
+        meta["likelihood_ratio_mean"] = float(np.exp(log_lr).mean())
+    return SimulationResult(total_loss=total, sector_loss=sector_loss, factors=factors, weights=weights, n_defaults=n_def,
                             loan_default_counts=loan_counts, group_default_counts=group_counts,
-                            tracked_defaults=tracked, meta=meta)
+                            tracked_defaults=tracked, mixing=mixing_all if mixing_all is not None else np.zeros(0),
+                            meta=meta)
+
+
+def _normalised_weights(log_lr: FloatArray | None, n_scenarios: int) -> FloatArray:
+    """Scenario weights summing to one: ``1 / S``, or the likelihood ratios ``exp(log_lr)`` normalised."""
+    if log_lr is None:
+        return np.full(n_scenarios, 1.0 / n_scenarios)
+    lr = np.exp(log_lr)
+    if not np.isfinite(lr).all():
+        raise FloatingPointError("likelihood ratio overflow; the importance-sampling shift is too large")
+    return lr / lr.sum()
 
 
 def simulate_cached(
@@ -654,7 +871,7 @@ def replay_defaults(
     order = np.argsort(idx, kind="stable")
     sorted_idx = idx[order]
     exposure = portfolio.exposure
-    for sl, _, default in _default_blocks(portfolio, factor_model, copula, n_scenarios, spawn_key, block_size, seed):
+    for sl, _, _, default in _default_blocks(portfolio, factor_model, copula, n_scenarios, spawn_key, block_size, seed):
         lo, hi = np.searchsorted(sorted_idx, [sl.start, sl.stop])
         if lo == hi:
             continue
@@ -728,61 +945,74 @@ def multi_model_key(
 
 def _total_losses(
     portfolio: SimulationPortfolio,
-    factor_models: Sequence[FactorModel],
+    systems: Sequence[tuple[FactorModel, DependenceModel]],
     variants: Sequence[tuple[int, FloatArray]],
-    copula: DependenceModel,
     n_scenarios: int,
     spawn_key: Sequence[int],
     block_size: int,
     seed: int,
-) -> FloatArray:
-    """Total loss of each ``(factor model index, PD vector)`` variant on the same random numbers.
+) -> tuple[FloatArray, list[FloatArray | None]]:
+    """Total loss of each ``(system index, PD vector)`` variant on the same random numbers.
 
-    The idiosyncratic draws are made once per block; each factor model draws
-    its factors from copies of the same streams, so it sees exactly the numbers
-    of a separate :func:`simulate` call, and its latent variables are formed
-    once and compared with the default threshold of every variant that uses
-    it. Every row is bit-identical to ``simulate(...).total_loss`` for the
-    portfolio with that PD vector (same float32 operations).
+    A *system* is a ``(factor model, copula)`` pair. Each system draws its
+    factors and its mixing variable from its own copies of the streams of
+    ``spawn_key``, so it sees exactly the numbers of a separate
+    :func:`simulate` call. The idiosyncratic draws, by far the most expensive
+    part, are made once per block and shared: every copula of this module
+    draws them the same way (float32 standard normals). Each system's latent
+    variables are formed once and compared with the default threshold of every
+    variant that uses it. Every row is bit-identical to
+    ``simulate(...).total_loss`` for the portfolio with that PD vector (same
+    float32 operations).
+
+    Returns
+    -------
+    (total, log_lr)
+        ``total`` has shape ``(n_variants, S)``; ``log_lr[k]`` is system ``k``'s
+        log likelihood ratio per scenario, or ``None`` for plain Monte Carlo.
     """
     n = portfolio.n_loans
-    if not factor_models or not variants:
-        raise ValueError("at least one factor model and one variant are required")
-    if any(fm.loadings.shape[0] != n for fm in factor_models):
+    if not systems or not variants:
+        raise ValueError("at least one system and one variant are required")
+    if any(fm.loadings.shape[0] != n for fm, _ in systems):
         raise ValueError("every factor model must have one row of loadings per loan")
     if n_scenarios < 1 or block_size < 1:
         raise ValueError("n_scenarios and block_size must be positive")
     for m, pd_ in variants:
-        if not 0 <= m < len(factor_models):
-            raise ValueError(f"factor model index {m} out of range")
+        if not 0 <= m < len(systems):
+            raise ValueError(f"system index {m} out of range")
         if np.shape(pd_) != (n,) or np.any((np.asarray(pd_) <= 0) | (np.asarray(pd_) >= 1)):
             raise ValueError("each PD vector must have one PD in (0, 1) per loan")
-    streams = {piece: np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, piece)))
-               for piece in (_FACTOR_STREAM, _MIXING_STREAM, _IDIOSYNCRATIC_STREAM)}
-    k_max = max(fm.n_factors for fm in factor_models)
-    factor_streams = [streams[_FACTOR_STREAM]] + [
-        np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, _FACTOR_STREAM, j)))
-        for j in range(1, k_max)]
-    prepared = [(fm, fm.loadings.astype(np.float32), fm.idiosyncratic_weight.astype(np.float32)) for fm in factor_models]
-    thresholds = [(m, copula.thresholds(np.asarray(pd_, dtype=np.float64)).astype(np.float32)) for m, pd_ in variants]
+
+    def stream(*piece: int) -> np.random.Generator:
+        return np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, *piece)))
+
+    # Per system: its factor streams (the first is the factor stream itself, as in _default_blocks) and mixing stream.
+    own = [([stream(_FACTOR_STREAM)] + [stream(_FACTOR_STREAM, j) for j in range(1, fm.n_factors)], stream(_MIXING_STREAM))
+           for fm, _ in systems]
+    idio = stream(_IDIOSYNCRATIC_STREAM)
+    prepared = [(fm, cop, fm.loadings.astype(np.float32), fm.idiosyncratic_weight.astype(np.float32),
+                 getattr(cop, "log_likelihood_ratio", None)) for fm, cop in systems]
+    thresholds = [(m, systems[m][1].thresholds(np.asarray(pd_, dtype=np.float64)).astype(np.float32)) for m, pd_ in variants]
     exposure = portfolio.exposure
     n_sec = len(portfolio.sector_names)
     total = np.empty((len(variants), n_scenarios))
+    log_lr: list[FloatArray | None] = [None] * len(systems)
     work = np.empty((min(block_size, n_scenarios), n), dtype=np.float32)
+    first_copula = systems[0][1]
 
     for start in range(0, n_scenarios, block_size):
         b = min(block_size, n_scenarios - start)
         sl = slice(start, start + b)
-        advanced: dict[int, np.random.Generator] = {}
-        drawn = []
-        for fm, _, _ in prepared:  # every model sees the same factor numbers as in a separate run
-            rngs = [copy.deepcopy(g) for g in factor_streams[:fm.n_factors]]
-            drawn.append(copula.draw_factors(rngs, b, fm))
-            advanced.update(enumerate(rngs))
-        factor_streams = [advanced.get(j, g) for j, g in enumerate(factor_streams)]
-        mixing = copula.draw_mixing(streams[_MIXING_STREAM], b)
-        eps = copula.draw_idiosyncratic(streams[_IDIOSYNCRATIC_STREAM], b, n)
-        for m, ((_, beta, idio_w), z) in enumerate(zip(prepared, drawn, strict=True)):
+        eps = first_copula.draw_idiosyncratic(idio, b, n)
+        for m, ((fm, cop, beta, idio_w, llr_fn), (f_streams, m_stream)) in enumerate(zip(prepared, own, strict=True)):
+            z = cop.draw_factors(f_streams, b, fm)
+            mixing = cop.draw_mixing(m_stream, b)
+            llr = llr_fn(z, mixing, fm) if llr_fn is not None else None
+            if llr is not None:
+                if log_lr[m] is None:
+                    log_lr[m] = np.zeros(n_scenarios)
+                log_lr[m][sl] = llr  # type: ignore[index]
             a = np.multiply(eps, idio_w, out=work[:b])  # same float32 operations as simulate()
             a += z.astype(np.float32) @ beta.T
             if mixing is not None:
@@ -794,7 +1024,7 @@ def _total_losses(
                 sector_loss = np.bincount(rows * n_sec + portfolio.sector[cols], weights=exposure[cols],
                                           minlength=b * n_sec).reshape(b, n_sec)
                 total[v, sl] = sector_loss.sum(axis=1)
-    return total
+    return total, log_lr
 
 
 def simulate_many(
@@ -822,8 +1052,8 @@ def simulate_many(
     if len(names) != len(factor_models):
         raise ValueError("one name per factor model")
     t0 = time.perf_counter()
-    total = _total_losses(portfolio, factor_models, [(m, portfolio.pd) for m in range(len(factor_models))], copula,
-                          n_scenarios, spawn_key, block_size, seed)
+    total, _ = _total_losses(portfolio, [(fm, copula) for fm in factor_models],
+                             [(m, portfolio.pd) for m in range(len(factor_models))], n_scenarios, spawn_key, block_size, seed)
     meta: dict[str, object] = {
         "engine_version": ENGINE_VERSION, "n_scenarios": n_scenarios, "block_size": block_size, "seed": seed,
         "spawn_key": list(spawn_key), "copula": copula.name, "n_loans": portfolio.n_loans,
@@ -878,7 +1108,7 @@ def simulate_variants(
     if len(labels) != len(vs):
         raise ValueError("one name per variant")
     t0 = time.perf_counter()
-    total = _total_losses(portfolio, factor_models, vs, copula, n_scenarios, spawn_key, block_size, seed)
+    total, _ = _total_losses(portfolio, [(fm, copula) for fm in factor_models], vs, n_scenarios, spawn_key, block_size, seed)
     meta: dict[str, object] = {
         "engine_version": ENGINE_VERSION, "n_scenarios": n_scenarios, "block_size": block_size, "seed": seed,
         "spawn_key": list(spawn_key), "copula": copula.name, "n_loans": portfolio.n_loans,
@@ -945,6 +1175,160 @@ def simulate_many_cached(
         if cached.meta.get("key") == key:
             return cached, True
     result = simulate_many(portfolio, factor_models, copula, n_scenarios, spawn_key, block_size, seed, model_names)
+    if write:
+        result.save(cache_path)
+    return result, False
+
+
+# ---------------------------------------------------------------------------
+# Several (factor model, copula) systems on the same random numbers (Step 11)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class SystemLosses:
+    """Total losses of several ``(factor model, copula)`` systems and PD vectors on the same random numbers.
+
+    Attributes
+    ----------
+    total_loss : numpy.ndarray
+        Shape ``(n_variants, S)``; row ``k`` equals ``simulate(...).total_loss``
+        for its system and PD vector, bit for bit.
+    weights : numpy.ndarray
+        Shape ``(n_systems, S)``; each row sums to one (``1 / S`` for plain Monte Carlo).
+    variant_system : numpy.ndarray
+        The system of each variant, shape ``(n_variants,)``.
+    variant_names, system_names : tuple of str
+        Labels.
+    meta : dict
+        Settings, fingerprint (``key``), the mean likelihood ratio per system and runtime.
+    """
+
+    total_loss: FloatArray
+    weights: FloatArray
+    variant_system: NDArray[np.int64]
+    variant_names: tuple[str, ...]
+    system_names: tuple[str, ...]
+    meta: dict[str, object] = field(default_factory=dict)
+
+    @property
+    def n_scenarios(self) -> int:
+        """Number of scenarios ``S``."""
+        return int(self.total_loss.shape[1])
+
+    def variant(self, name: str) -> tuple[FloatArray, FloatArray]:
+        """``(total_loss, weights)`` of the variant called ``name``."""
+        k = self.variant_names.index(name)
+        return self.total_loss[k], self.weights[int(self.variant_system[k])]
+
+    def save(self, path: Path) -> Path:
+        """Write to an uncompressed ``.npz``."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(path, total_loss=self.total_loss, weights=self.weights, variant_system=self.variant_system,
+                 variant_names=np.array(self.variant_names), system_names=np.array(self.system_names),
+                 meta_json=np.array(json.dumps(self.meta)))
+        return path
+
+    @classmethod
+    def load(cls, path: Path) -> SystemLosses:
+        """Read a result written by :meth:`save`."""
+        with np.load(path, allow_pickle=False) as z:
+            return cls(total_loss=z["total_loss"], weights=z["weights"], variant_system=z["variant_system"],
+                       variant_names=tuple(str(m) for m in z["variant_names"]),
+                       system_names=tuple(str(m) for m in z["system_names"]), meta=json.loads(str(z["meta_json"])))
+
+
+def systems_key(
+    portfolio: SimulationPortfolio,
+    systems: Sequence[tuple[FactorModel, DependenceModel]],
+    variants: Sequence[tuple[int, FloatArray]],
+    n_scenarios: int,
+    block_size: int,
+    spawn_key: Sequence[int],
+    seed: int = config.SEED,
+) -> str:
+    """Fingerprint of everything that determines :func:`simulate_systems`'s output (cache key)."""
+    h = hashlib.sha256()
+    parts = [ENGINE_VERSION, "systems-total-loss-only", portfolio.fingerprint(),
+             [(fm.fingerprint(), cop.name) for fm, cop in systems], [m for m, _ in variants], n_scenarios, block_size,
+             tuple(spawn_key), seed]
+    h.update(repr(parts).encode())
+    for _, pd_ in variants:
+        h.update(np.ascontiguousarray(pd_, dtype=np.float64).tobytes())
+    return h.hexdigest()
+
+
+def simulate_systems(
+    portfolio: SimulationPortfolio,
+    systems: Sequence[tuple[FactorModel, DependenceModel]],
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    variants: Sequence[tuple[int, ArrayLike1d]] | None = None,
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+    system_names: Sequence[str] | None = None,
+    variant_names: Sequence[str] | None = None,
+) -> SystemLosses:
+    """Total losses of several dependence models (and PD vectors) on the *same* random numbers, in one pass.
+
+    ``systems[m] = (factor model, copula)``; ``variants[k] = (m, pd)``
+    simulates the portfolio with PDs ``pd`` under system ``m`` (default: one
+    variant per system with the portfolio's own PDs). Each row is bit-identical
+    to the corresponding :func:`simulate` call with the same ``spawn_key``
+    (unit-tested): all systems share the idiosyncratic draws, and the factor and
+    mixing streams start from the same state, so Gaussian, Student-t and
+    importance-sampling runs are compared on common random numbers. Used for the
+    Step 11 sensitivity to ``nu``.
+    """
+    vs = ([(m, portfolio.pd) for m in range(len(systems))] if variants is None
+          else [(int(m), np.asarray(pd_, dtype=np.float64)) for m, pd_ in variants])
+    s_names = tuple(system_names) if system_names is not None else tuple(f"{fm.name} | {cop.name}" for fm, cop in systems)
+    v_names = tuple(variant_names) if variant_names is not None else (
+        s_names if variants is None else tuple(f"variant {k}" for k in range(len(vs))))
+    if len(s_names) != len(systems) or len(v_names) != len(vs):
+        raise ValueError("one name per system and per variant")
+    t0 = time.perf_counter()
+    total, log_lr = _total_losses(portfolio, systems, vs, n_scenarios, spawn_key, block_size, seed)
+    weights = np.vstack([_normalised_weights(llr, n_scenarios) for llr in log_lr])
+    meta: dict[str, object] = {
+        "engine_version": ENGINE_VERSION, "n_scenarios": n_scenarios, "block_size": block_size, "seed": seed,
+        "spawn_key": list(spawn_key), "copulas": [cop.name for _, cop in systems], "n_loans": portfolio.n_loans,
+        "likelihood_ratio_mean": [None if llr is None else float(np.exp(llr).mean()) for llr in log_lr],
+        "runtime_seconds": round(time.perf_counter() - t0, 2),
+        "key": systems_key(portfolio, systems, vs, n_scenarios, block_size, spawn_key, seed),
+    }
+    return SystemLosses(total_loss=total, weights=weights, variant_system=np.array([m for m, _ in vs], dtype=np.int64),
+                        variant_names=v_names, system_names=s_names, meta=meta)
+
+
+def simulate_systems_cached(
+    cache_path: Path,
+    portfolio: SimulationPortfolio,
+    systems: Sequence[tuple[FactorModel, DependenceModel]],
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    variants: Sequence[tuple[int, ArrayLike1d]] | None = None,
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+    system_names: Sequence[str] | None = None,
+    variant_names: Sequence[str] | None = None,
+    force: bool = False,
+    write: bool = True,
+) -> tuple[SystemLosses, bool]:
+    """Reuse ``cache_path`` if its key matches; otherwise run :func:`simulate_systems`.
+
+    Returns
+    -------
+    (result, from_cache)
+    """
+    vs = ([(m, portfolio.pd) for m in range(len(systems))] if variants is None
+          else [(int(m), np.asarray(pd_, dtype=np.float64)) for m, pd_ in variants])
+    key = systems_key(portfolio, systems, vs, n_scenarios, block_size, spawn_key, seed)
+    if not force and cache_path.is_file():
+        cached = SystemLosses.load(cache_path)
+        if cached.meta.get("key") == key:
+            return cached, True
+    result = simulate_systems(portfolio, systems, n_scenarios, spawn_key, vs, block_size, seed, system_names, variant_names)
     if write:
         result.save(cache_path)
     return result, False

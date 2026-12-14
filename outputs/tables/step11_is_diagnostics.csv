@@ -1,0 +1,4 @@
+design,pilot_var_target_eur_m,design_point_norm,design_point_v,design_point_w,shift_multiplier,shift_norm,mixing_scale,share_shifted_pct,max_likelihood_ratio,pilot_variance_reduction_x,likelihood_ratio_mean,ess_pct,max_weight_x,var_eur_m,scenarios_beyond_var,scenarios_beyond_var_pct,weight_beyond_var_pct,plain_scenarios_beyond_var
+"Student-t nu = 8, six sectors",92.747,1.4896,1.104,7.2466,1.1,1.6386,0.184,80.0,5.0,192.99,1.0001,21.921,5.0,92.411,369541,36.954,0.1,1000
+"Gaussian, six sectors",40.465,3.5125,,,0.8,2.81,1.0,80.0,5.0,32.42,1.0009,25.668,5.0,40.054,235512,23.551,0.1,1000
+"Student-t nu = 8, one factor",104.569,1.6204,1.2842,6.2297,1.2,1.9445,0.214,80.0,5.0,195.89,0.9999,22.191,5.0,107.31,388219,38.822,0.1,1000

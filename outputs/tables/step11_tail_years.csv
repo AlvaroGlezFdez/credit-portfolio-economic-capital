@@ -1,0 +1,4 @@
+model,var_eur_m,tail_years,mean_economy_all_years,mean_economy_tail_years,mean_defaults_tail_years,mean_loss_tail_years_eur_m,median_w_all_years,median_w_tail_years,w_99th_percentile_all_years,tail_years_with_w_above_its_99th_percentile_pct,tail_years_with_w_above_1_pct
+Gaussian (Step 6),39.924,1000,0.0,-2.4,98.78,47.212,,,,,
+Student-t nu = 8,91.684,1000,0.0,-1.5,308.44,116.339,1.09,6.65,4.85,75.1,100.0
+Overlap: years in both tails,,60,,,,,,,,,

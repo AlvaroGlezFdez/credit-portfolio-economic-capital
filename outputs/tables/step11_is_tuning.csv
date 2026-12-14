@@ -1,0 +1,22 @@
+design,multiplier,shift_norm,mixing_scale,share,prob_pct,relative_variance,variance_reduction_x,share_of_scenarios_in_tail_pct,ess_pct,chosen
+"Student-t nu = 8, six sectors",0.6,0.8937,0.184,0.8,0.1,9.1162,109.52,20.964,22.488,False
+"Student-t nu = 8, six sectors",0.7,1.0427,0.184,0.8,0.099,7.6226,132.11,23.856,22.396,False
+"Student-t nu = 8, six sectors",0.8,1.1916,0.184,0.8,0.098,6.5304,155.64,26.78,22.293,False
+"Student-t nu = 8, six sectors",0.9,1.3407,0.184,0.8,0.099,5.6441,178.61,30.048,22.182,False
+"Student-t nu = 8, six sectors",1.0,1.4896,0.184,0.8,0.1,5.3112,187.94,33.48,22.063,False
+"Student-t nu = 8, six sectors",1.1,1.6386,0.184,0.8,0.101,5.1408,192.99,36.88,21.938,True
+"Student-t nu = 8, six sectors",1.2,1.7875,0.184,0.8,0.1,5.1734,193.48,40.216,21.81,False
+"Gaussian, six sectors",0.6,2.1075,1.0,0.8,0.09,39.3342,28.11,9.0,32.306,False
+"Gaussian, six sectors",0.7,2.4587,1.0,0.8,0.089,36.3475,30.81,14.788,28.379,False
+"Gaussian, six sectors",0.8,2.81,1.0,0.8,0.093,33.3032,32.42,22.696,25.711,True
+"Gaussian, six sectors",0.9,3.1613,1.0,0.8,0.093,46.7532,23.01,32.364,23.88,False
+"Gaussian, six sectors",1.0,3.5125,1.0,0.8,0.099,135.8796,7.44,42.84,22.615,False
+"Gaussian, six sectors",1.1,3.8638,1.0,0.8,0.099,128.648,7.87,53.128,21.741,False
+"Gaussian, six sectors",1.2,4.215,1.0,0.8,0.102,274.9344,3.55,62.252,21.139,False
+"Student-t nu = 8, one factor",0.6,0.9723,0.214,0.8,0.106,9.5906,98.27,17.912,23.38,False
+"Student-t nu = 8, one factor",0.7,1.1343,0.214,0.8,0.107,7.4483,125.78,21.044,23.231,False
+"Student-t nu = 8, one factor",0.8,1.2963,0.214,0.8,0.11,6.4061,141.57,24.656,23.065,False
+"Student-t nu = 8, one factor",0.9,1.4584,0.214,0.8,0.11,5.6877,159.46,28.276,22.883,False
+"Student-t nu = 8, one factor",1.0,1.6204,0.214,0.8,0.11,5.053,179.3,32.116,22.688,False
+"Student-t nu = 8, one factor",1.1,1.7825,0.214,0.8,0.109,4.7213,193.75,35.956,22.484,False
+"Student-t nu = 8, one factor",1.2,1.9445,0.214,0.8,0.109,4.6947,195.89,39.832,22.276,True

@@ -1,0 +1,19 @@
+metric,value,unit
+Model,"Step 6 factor structure (six correlated sectors, same C, same rho_i, same PDs, LGD fixed)",-
+Copula (headline),"Student-t, nu = 8 (assumption, not estimated)",-
+Mixing variable,"W = nu / V, V ~ chi2_nu, one per year, shared by all loans; A_i = sqrt(W) X_i",-
+Default threshold,t_nu^-1(PD_i): each loan keeps its PD,-
+Grid of nu (plain Monte Carlo),"4, 6, 8, 12, 20, 50, 100, 200, infinity (Step 6)",-
+Scenarios per run,1000000,count
+Random numbers,"Step 6's stream (5, 0): same factors and idiosyncratic draws; chi-square by inversion of one uniform per year (shared across nu)",-
+Importance sampling,"defensive mixture: 80% of years shifted, likelihood ratio <= 5; factors N(mu, I), chi-square scaled by s",-
+IS design,"design point (most likely systematic scenario with E[L | u, V] = pilot VaR 99.9%); s = V* / (nu - 2); shift multiplier chosen on a pilot by minimum relative variance of P(L > VaR)",-
+Pilot runs,"VaR target: 100,000 years, stream (11, 0); tuning: 25,000 years, stream (11, 1)",-
+"Headline sampler, t nu = 8","IS(mu=[-1.3763,-0.7371,-0.3281,-0.3111,-0.1686,-0.1204],s=0.184,pi=0.8)",-
+Gaussian sampler,"IS(mu=[-2.3093,-1.3888,-0.5411,-0.5119,-0.2611,-0.1078],s=1.0,pi=0.8)",-
+Estimators,"self-normalised weighted EL, VaR, ES and Euler contributions (the weights sum to one)",-
+Intervals,"asymptotic, valid for weights: EL +/- 1.96 SE (delta method); VaR by inverting the weighted CDF; ES by its influence function; EC = VaR interval and EL error in quadrature; P: Clopper-Pearson (plain), delta method (IS)",-
+Bootstrap,"nu grid: paired, 1,000 resamples; Euler contributions under t: weighted, 500 resamples; stream (11, 3)",-
+Variance reduction,"20 independent replications of plain and IS at equal size, stream (11, 2); interval from the F distribution",-
+Exceedance threshold,44.497,EUR M
+Stress (Step 10 method),"PD x 2, baseline rho, same random numbers",-

@@ -1,0 +1,11 @@
+key,model,method,el_eur_m,el_ci95_low_eur_m,el_ci95_high_eur_m,var99_eur_m,var99_ci95_low_eur_m,var99_ci95_high_eur_m,var_eur_m,var_ci95_low_eur_m,var_ci95_high_eur_m,es_eur_m,es_ci95_low_eur_m,es_ci95_high_eur_m,ec_eur_m,ec_ci95_low_eur_m,ec_ci95_high_eur_m,prob_loss_above_budget_plus_el_pct,prob_ci95_low_pct,prob_ci95_high_pct,ec_of_budget_pct,ec_minus_budget_eur_m,ec_to_step6_x
+t_is,"Student-t nu = 8, six sectors (headline)",importance sampling,4.497,4.479,4.515,42.847,42.7,42.995,92.411,92.252,92.58,117.521,117.376,117.665,87.914,87.753,88.084,0.911,0.904,0.918,219.784,47.914,2.48
+t_plain,"Student-t nu = 8, six sectors",plain Monte Carlo (check),4.505,4.488,4.523,42.725,42.369,43.085,91.684,90.432,93.403,116.339,114.139,118.538,87.179,85.926,88.898,0.907,0.888,0.926,217.946,47.179,2.46
+gauss_is,"Gaussian, six sectors",importance sampling (check),4.5,4.487,4.514,24.344,24.27,24.421,40.054,39.942,40.172,47.72,47.629,47.811,35.554,35.44,35.672,0.055,0.054,0.056,88.885,-4.446,1.0
+gauss,"Gaussian, six sectors (Step 6)",plain Monte Carlo,4.497,4.487,4.507,24.313,24.187,24.418,39.924,39.438,40.29,47.212,46.543,47.88,35.426,34.941,35.793,0.05,0.046,0.055,88.566,-4.574,1.0
+t_one_is,"Student-t nu = 8, one factor",importance sampling,4.507,4.489,4.526,46.722,46.57,46.891,107.31,107.105,107.498,138.426,138.249,138.604,102.802,102.597,102.992,1.114,1.106,1.122,257.005,62.802,2.9
+t_one_plain,"Student-t nu = 8, one factor",plain Monte Carlo (check),4.512,4.493,4.531,46.698,46.263,47.123,106.573,104.816,108.642,138.323,135.465,141.181,102.061,100.303,104.13,1.11,1.09,1.131,255.152,62.061,2.88
+gauss_one,"Gaussian, one factor (Step 5)",plain Monte Carlo,4.504,4.492,4.516,28.962,28.758,29.134,52.367,51.68,53.05,63.858,62.804,64.912,47.863,47.175,48.546,0.209,0.2,0.218,119.657,7.863,1.35
+analytic,"Analytic ASRF, one factor (Step 4c)",Vasicek formula,4.498,,,,,,47.241,,,,,,42.743,,,,,,106.858,2.743,1.21
+regulatory,"Regulatory capital, Basel IRB (Step 3)",IRB formula,,,,,,,,,,,,,63.545,,,,,,158.862,23.545,1.79
+budget,Board capital budget,-,,,,,,,,,,,,,40.0,,,,,,100.0,0.0,1.13

@@ -1,0 +1,11 @@
+copula,statistic,unit,plain_value,plain_ci95_low,plain_ci95_high,is_value,is_ci95_low,is_ci95_high,difference,z_score,is_inside_plain_ci,agree_at_95pct
+Student-t nu = 8,EL,EUR M,4.5054,4.4882,4.5225,4.4971,4.4789,4.5154,-0.0082,-0.6444,True,True
+Student-t nu = 8,VaR 99.9%,EUR M,91.6839,90.4319,93.4028,92.4107,92.2516,92.58,0.7268,0.9531,True,True
+Student-t nu = 8,ES 99.9%,EUR M,116.3388,114.1393,118.5383,117.5207,117.3762,117.6652,1.1819,1.0509,True,True
+Student-t nu = 8,EC = VaR - EL,EUR M,87.1785,85.9264,88.8976,87.9136,87.7534,88.0839,0.735,0.9638,True,True
+Student-t nu = 8,P(L > EUR 40 M + baseline EL),%,0.9068,0.8883,0.9256,0.9114,0.9044,0.9184,0.0046,0.4539,True,True
+Gaussian,EL,EUR M,4.4971,4.4874,4.5069,4.5005,4.4873,4.5137,0.0034,0.4035,True,True
+Gaussian,VaR 99.9%,EUR M,39.9236,39.438,40.29,40.0544,39.9417,40.1716,0.1308,0.5813,True,True
+Gaussian,ES 99.9%,EUR M,47.2119,46.5435,47.8803,47.7201,47.6292,47.8111,0.5083,1.4767,True,True
+Gaussian,EC = VaR - EL,EUR M,35.4265,34.9408,35.793,35.554,35.4404,35.6718,0.1275,0.5658,True,True
+Gaussian,P(L > EUR 40 M + baseline EL),%,0.0501,0.0458,0.0547,0.0549,0.0541,0.0558,0.0048,2.1108,False,False

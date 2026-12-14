@@ -1,0 +1,13 @@
+conclusion,gaussian,student_t_nu8,verdict
+Is EUR 40 M enough (EC <= budget)?,Yes: EC EUR 35.4 M,No: EC EUR 87.9 M,changes
+Probability that losses exceed EUR 40 M + EL,"0.050% (1 year in 1,996)",0.911% (1 year in 110),changes
+"Regulatory capital covers the 1-in-1,000 loss",Yes (EUR 63.5 M vs EC 35.4 M),No (EUR 63.5 M vs EC 87.9 M),changes
+Tail dependence needed to break the budget,-,any nu below about 89,-
+Sectors that use more cushion than their EAD share,"Energy, Real Estate, Retail","Manufacturing, Real Estate, Retail",changes
+Two largest users of the cushion,"Real Estate, Energy","Real Estate, Energy",robust
+Six large loans' share of EC,38.5%,22.4%,changes
+Best / worst sector on RAROC on economic capital,Technology / Energy,Technology / Energy,robust
+Step 9 actions by sector,"5 x Hold, 1 x Grow",6 x Reprice and reduce limits,changes
+Portfolio RAROC on economic capital,24.8%,10.0%,changes
+Defaults doubled (PD x 2): EC,EUR 51.2 M,EUR 109.7 M,worse
+Defaults doubled: budget beaten,1 year in 193,1 year in 40,worse

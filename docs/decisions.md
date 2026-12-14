@@ -12,8 +12,8 @@ awaiting confirmation; `CONFIRMED` = agreed with the advisor; `CHANGED` = replac
 
 | # | Item | Status |
 |---|---|---|
-| S1 | **Main extension: t-copula** in place of the Gaussian copula, to capture tail dependence (joint extreme defaults). | PLANNED |
-| S2 | **Importance sampling** for precise tail estimates: VaR and ES at 99.9% with confidence intervals. | PLANNED |
+| S1 | **Main extension: t-copula** in place of the Gaussian copula, to capture tail dependence (joint extreme defaults). | DONE (Step 11) |
+| S2 | **Importance sampling** for precise tail estimates: VaR and ES at 99.9% with confidence intervals. | DONE (Step 11) |
 | S3 | Optional, if time allows: capital-constrained **portfolio optimisation** (maximise RAROC subject to the EUR 40 M budget). | OPTIONAL |
 | S4 | **Stochastic / downturn LGD is out of scope.** LGD stays fixed per collateral type throughout. | CONFIRMED |
 
@@ -430,7 +430,7 @@ Meridian's density recomputed with Santander's inputs:
 | 10.9 | **Meridian comparison basis: Step 3 headline**, i.e. PD floored at 0.05% and maturity bounded to [1, 5] years. This is the basis on which a regulator would see the book. The raw inputs are shown alongside: PD 1.088%, maturity 3.83 years. | Like for like with Santander's regulatory figures. | PROPOSED |
 | 10.10 | **Counterfactual densities:** every Meridian loan gets Santander's average LGD (35.34%) and/or maturity (2 years), and the Step 3 formula is recomputed. Because Santander's maturity is printed as a whole number, maturities of 1.5 and 2.5 years are also shown: with both inputs the density is then 49.5% and 57.9%. | Brief. Setting the inputs equal, not scaling them, is the literal "with Santander's average". | PROPOSED |
 | 10.11 | **Extra: formula check on Santander's bands.** Our IRB formula applied to each band's average PD, LGD and maturity gives a 52.8% density, against 49.0% reported (+3.8 pp). The gap is in the high-PD bands. | It shows how much of the remaining gap (4.7 pp after LGD and maturity) is not about Meridian's inputs at all. | PROPOSED (keep or drop) |
-| 10.12 | **Memo** `report/memo_committee.md`: one page, plain English, for the CFO / Risk Committee. **It is a draft**; Step 11 (fat tails) may change the headline. No PDF: the toolchain has no Markdown-to-PDF converter (no pandoc), and adding one was out of scope. | Brief. | TO UPDATE after Step 11 |
+| 10.12 | **Memo** `report/memo_committee.md`: one page, plain English, for the CFO / Risk Committee. **It is a draft**; Step 11 (fat tails) may change the headline. No PDF: the toolchain has no Markdown-to-PDF converter (no pandoc), and adding one was out of scope. | Brief. | UPDATED in Step 11 (11.17) |
 
 ### Engineering
 
@@ -457,3 +457,57 @@ Meridian's density recomputed with Santander's inputs:
   - Santander's book is 150 times larger and spread across many countries;
   - F-IRB LGDs are set by the regulator (40–45% before collateral), not estimated;
   - Meridian's book is synthetic.
+
+---
+
+## Step 11 — Extension: Student-t copula and importance sampling
+
+**Headline:** t copula with ν = 8 on the Step 6 model, importance sampling, 1,000,000 years. EUR M, 95% intervals in brackets. P = P(L > EUR 40 M + baseline EL = EUR 44.5 M).
+
+| Model | EL | VaR 99.9% | ES 99.9% | EC | P | EC / budget |
+|---|---|---|---|---|---|---|
+| **t ν = 8, six sectors (IS)** | 4.50 | 92.41 [92.25, 92.58] | 117.52 [117.38, 117.67] | **87.91** [87.75, 88.08] | **0.911%** [0.904, 0.918] | 220% |
+| t ν = 8, six sectors (plain, check) | 4.51 | 91.68 [90.43, 93.40] | 116.34 | 87.18 [85.93, 88.90] | 0.907% | 218% |
+| Gaussian, six sectors (Step 6) | 4.50 | 39.92 [39.44, 40.29] | 47.21 | 35.43 [34.94, 35.79] | 0.050% | 89% |
+| t ν = 8, one factor (IS) | 4.51 | 107.31 | 138.43 | 102.80 [102.60, 102.99] | 1.114% | 257% |
+| Gaussian, one factor (Step 5) | 4.50 | 52.37 | 63.86 | 47.86 | 0.209% | 120% |
+
+**ν sensitivity** (plain, same random numbers): EC = 127.8 (ν = 4), 102.6 (6), 87.2 (8), 71.4 (12), 56.7 (20), 43.7 (50), 39.5 (100), 37.4 (200), 35.4 (∞). **Break-even ν = 88.8 [81.1, 101.7]** for EC = EUR 40 M; the same for P = 0.1%.
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 11.1 | **ν = 8 is the central value. It is an assumption, not an estimate.** The answer is shown on the grid ν ∈ {4, 6, 8, 12, 20, 50, ∞}. | Brief. Estimating ν needs long series of joint defaults, which the case does not provide. Values between 4 and 12 are common in the literature on equity and credit-spread dependence. | CONFIRMED |
+| 11.2 | **The grid is extended with ν = 100 and 200** (flagged `in_statement_grid = False`). | The break-even ν (89) lies above 50, the largest value in the brief. Without the extension it could only be extrapolated. | CONFIRMED |
+| 11.3 | **Model:** the Step 6 model with A_i = √W X_i, W = ν / V, V ~ χ²_ν, one V per year shared by all loans; default iff A_i < t_ν⁻¹(PD_i). Same C, ρ_i, PDs and LGD. | Brief. Keeps each PD exactly, and ν = ∞ is Step 6. Tests: default rate = PD on a test book; ν = 10⁶ gives the Gaussian losses; V/ν has the χ²_ν/ν law (KS test). On the real book: default rate per grade and per loan = PD (`step11_pd_check`). | CONFIRMED |
+| 11.4 | **Common random numbers across ν:** Step 6's stream (5, 0) for u and ε (unused mixing sub-stream for V). V = F⁻¹_{χ²_ν}(U), with one uniform U per year shared by every ν, so V is comonotone across ν. | Brief ("if practical"). Inversion makes it exact. The Gaussian path is unchanged: Steps 5–10 outputs are byte-identical (hash check). | CONFIRMED |
+| 11.5 | **One-factor t (ν = 8)** on the Step 5 model, with its own IS design, for comparison with Step 5. | Brief. | CONFIRMED |
+| 11.6 | **IS proposal: defensive mixture.** In each block, a fixed share π = 80% of the years (evenly spread rows) is drawn from the proposal: u ~ N(μ, I) and V scaled by s. The other 20% are drawn from the true model. Weight LR = 1 / ((1 − π) + π r), with r = exp(μᵀu − ½μᵀμ) · s^(−ν/2) exp(−V(1 − s)/(2s)), bounded by 1/(1 − π) = 5. No IS on ε. | A pure shift (the brief's formula, π = 1) gave an effective sample size of 33 out of 50,000 on the Gaussian six-factor model, and for the t copula it requires s > 0.5, which cannot reach panic years. The mixture (Hesterberg 1995; Owen and Zhou 2000) bounds the weights. With π = 1 and s = 1 the weight is the brief's exp(−μᵀu + ½μᵀμ) (tested). | CONFIRMED |
+| 11.7 | **IS design (principled μ and s).**<br>• Target x = VaR 99.9% from a plain pilot of 100,000 years, stream (11, 0).<br>• Design point: minimise ½\|u\|² + V/2 − (ν/2 − 1) log V (minus the log-density) subject to E[L \| u, V] ≥ x, with the exact conditional expected loss (SLSQP).<br>• s = V* / (ν − 2): the mode of the tilted χ² is the design point.<br>• μ = c u*, with c ∈ {0.6, …, 1.2} chosen on a second pilot (25,000 years, stream (11, 1)) by the minimum relative variance of P(L > x).<br>• Values rounded to 4 decimals and cached in `step11_designs.json`. | The standard large-deviations choice for portfolio credit risk (Glasserman and Li 2005; Kang and Shahabuddin 2005 for the t copula). The pilot only picks c, so the sampler does not depend on the main run. Chosen: t six-sector c = 1.1, \|μ\| = 1.64, s = 0.184; Gaussian c = 0.8, \|μ\| = 2.81; t one-factor c = 1.2, s = 0.214. | CONFIRMED |
+| 11.8 | **Self-normalised estimators**: w_k = LR_k / Σ LR_j. EL, VaR, ES, P and Euler contributions use the weighted formulas of Steps 5–8 unchanged. | Brief ("normalised as required"). The weights sum to one exactly, so a VaR is a quantile of a proper distribution. The mean LR is reported as a check (1.0001, 1.0009, 0.9999). | CONFIRMED |
+| 11.9 | **Intervals: asymptotic, valid for weights**, for all Step 11 runs (plain and IS):<br>• EL: ± 1.96 SE (delta method for the ratio estimator);<br>• VaR: inversion of the weighted CDF, F̂(VaR) ± 1.96 √(Σ w² (1{L ≤ VaR} − α)²);<br>• ES: influence function ψ = VaR + (L − VaR)⁺/(1 − α) − ES (Hong and Liu 2009);<br>• EC: VaR interval, with the EL error added in quadrature;<br>• P: Clopper–Pearson (plain), delta method (IS). | A weighted bootstrap of 1,000 resamples over IS tails of 450,000–780,000 years would take hours. Checked against the bootstrap: t IS VaR [92.27, 92.56] bootstrap vs [92.25, 92.58]; for Step 6 the asymptotic VaR interval [39.44, 40.29] equals the published one. | CONFIRMED |
+| 11.10 | **Bootstraps where intervals are needed for derived quantities:**<br>• ν grid and break-even ν: paired plain bootstrap over the 9 runs, 1,000 resamples;<br>• sector and large-loan Euler shares under t: one-pass weighted bootstrap, **500 resamples**, stream (11, 3). | Same method as Step 7 for the crossing. 500 weighted resamples keep the run at about a minute; the share intervals are already narrow (±0.05 pp). | CONFIRMED |
+| 11.11 | **Variance reduction:** 20 independent replications of 50,000 years, plain and IS, stream (11, 2). VRF = ratio of sample variances, 95% interval from F(19, 19); equivalent plain size = VRF × 1,000,000. Second measure: (plain / IS asymptotic interval width)² at 1,000,000 years. **We quote the smaller of the two.** | Brief (repeated runs). At 50,000 years plain Monte Carlo has only 50 tail years, so the replication VRF can overstate the gain at 1 M; the width ratio is independent of that. EC: t ×81–87, Gaussian ×14–36. | CONFIRMED |
+| 11.12 | **Validation rule:** IS agrees with plain if \|z\| < 1.96 for EL, VaR, ES, EC and P (both copulas). Result: 9 of 10 agree; the Gaussian P has z = 2.11 (IS 0.0549% vs plain 0.0501%). The replications show no bias (z = −0.66). | With 10 comparisons, one \|z\| > 2 has a probability of about 40% even when unbiased. Reported, not hidden. | CONFIRMED |
+| 11.13 | **Exceedance threshold = Step 10's**: EUR 40 M + Step 6 baseline EL = EUR 44.497 M, for every model. | Comparable with Step 10; EL is the same under every copula (11.3). | CONFIRMED |
+| 11.14 | **Business re-run under t** uses the headline IS run, weighted:<br>• Euler by sector: Step 8's headline version (ES contributions scaled to EC = VaR − EL);<br>• RAROC on EC and the actions: Step 9's rules and net income, unchanged;<br>• stress: PD × 2 with baseline ρ (Step 10 method), with the same IS sampler (designed for k = 1). | Brief. Keeping the k = 1 sampler for k = 2 is conservative for precision only (the estimate stays unbiased); the EC interval is ±0.2%. | CONFIRMED |
+| 11.15 | **Tail picture:** "tail years" = the 1,000 worst years of the plain runs; "economy" = EAD-weighted average sector factor. | Plain runs give an unweighted picture of what a tail year looks like. | PROPOSED |
+| 11.16 | **Reporting the answer as a range**, EUR 35–88 M (Gaussian to t ν = 8), with the break-even ν ≈ 89, rather than replacing the Step 6 headline with the t figure. | ν is an assumption that drives the answer (11.1); a single number would hide that. | CONFIRMED |
+| 11.17 | **Memo updated** with the new headline, a one-line rationale for the range and a visible "CHANGED in Step 11" marker on the changed lines. | Brief. | CONFIRMED |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 11.E1 | **`StudentTCopula(nu)`** implements the existing copula interface (factors and ε delegated to the Gaussian; mixing by χ² inversion on the mixing sub-stream; t thresholds). **`ImportanceSampling(base, factor_shift, mixing_scale, share)`** wraps any copula and returns the log likelihood ratio; the identity sampler returns none, so plain runs are unchanged. | The Step 5 design constraint (swappable copula, per-scenario weights) is used as planned. Tested: identity sampler = plain MC exactly; LR = explicit densities. |
+| 11.E2 | **`SimulationResult.mixing`** stores W per year (zeros for Gaussian; old cache files load). | Needed for the tail-years picture. |
+| 11.E3 | **`_total_losses` generalised to "systems"**: several (factor model, copula) pairs, each with its own factor and mixing streams, share the idiosyncratic draws; each system has PD variants. New **`simulate_systems`** / **`simulate_systems_cached`** and the **`SystemLosses`** container. `simulate_many` (Step 7) and `simulate_variants` (Step 10) call it with unchanged keys. | 12 systems, 14 variants × 1 M years in one pass (about 220 s). The pass rows are checked to equal the separate full runs bit for bit, or the step fails. Step 7 and 10 caches are reused and their outputs are byte-identical. |
+| 11.E4 | **`bc4.importance`**: conditional EL, design point, sampler construction, tuning and weight diagnostics. **`risk_measures`**: `tail_intervals`, `weighted_exceedance_probability`, `effective_sample_size`, weighted paired bootstrap. **`allocation`**: `bootstrap_weighted_tails` (one pass, no S × B matrix). | Reusable; tested on toys with known tail probabilities. |
+| 11.E5 | **Cache** (git-ignored): `step11_t8_six_sectors_is.npz`, `step11_t8_six_sectors_plain.npz` (158 MB each), `step11_systems.npz` (208 MB), `step11_replications.npz`, `step11_designs.json`; about 500 MB in total. | Cold Step 11 about 7 minutes; warm about 105 s (mostly the bootstraps). |
+
+### Observations (no decision taken)
+
+- **The budget is model-dependent.** EC is EUR 35.4 M without tail dependence and EUR 87.9 M with ν = 8; the budget holds only for ν above about 89.
+- **Tail years differ between the models.** Under t a mild recession (average factor −1.5 against −2.4) plus a large common shock W (median 6.7 in tail years) is enough; only 60 of the 1,000 worst years are shared.
+- **Robust:** Real Estate and Energy use the most cushion; Technology has the best and Energy the worst RAROC on EC; EL is unchanged.
+- **Changes:** the budget verdict; whether regulatory capital covers the 1-in-1,000 loss (today and at PD × 2); all six sectors fall below the 15% hurdle on EC (portfolio 10.0%); the six large loans' share falls from 38.5% to 22.4% (but their EC rises from EUR 13.6 M to 19.7 M).
+- **Stress under t:** PD × 2 gives EC EUR 109.7 M and P = 2.5% (1 year in 40), against EUR 51.2 M and 1 year in 193 in Step 10.

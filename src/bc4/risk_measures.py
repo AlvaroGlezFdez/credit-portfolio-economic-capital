@@ -210,6 +210,38 @@ def exceedance_probability(losses: ArrayLike, threshold: float, level: float = 0
     return k / x.size, lo, hi
 
 
+def weighted_exceedance_probability(losses: ArrayLike, threshold: float, weights: ArrayLike | None = None,
+                                    level: float = 0.95) -> tuple[float, float, float, float]:
+    """``P(L > threshold)`` from weighted scenarios, with a normal interval (importance sampling).
+
+    The estimate is ``p = sum w 1{L > threshold}`` with normalised weights; its
+    standard error is the delta-method one of a self-normalised estimator,
+    ``sqrt(sum w^2 (1{L > threshold} - p)^2)``. With equal weights this is the
+    usual ``sqrt(p (1 - p) / S)``; prefer :func:`exceedance_probability`'s exact
+    interval then.
+
+    Returns
+    -------
+    (p, low, high, standard_error)
+    """
+    x, w = _prepare(losses, weights)
+    if not 0.0 < level < 1.0:
+        raise ValueError("level must lie in (0, 1)")
+    hit = (x > threshold).astype(np.float64)
+    p = float(w @ hit)
+    se = float(np.sqrt(np.sum(w**2 * (hit - p) ** 2)))
+    z = float(norm.ppf(0.5 + level / 2.0))
+    return p, max(p - z * se, 0.0), min(p + z * se, 1.0), se
+
+
+def effective_sample_size(weights: ArrayLike) -> float:
+    """Kish's effective sample size ``(sum w)^2 / sum w^2`` (equals ``S`` for equal weights)."""
+    w = np.asarray(weights, dtype=np.float64).ravel()
+    if w.size == 0 or np.any(w < 0) or w.sum() <= 0:
+        raise ValueError("weights must be non-negative and not all zero")
+    return float(w.sum() ** 2 / np.sum(w**2))
+
+
 def tail_statistics(losses: ArrayLike, alpha: float, weights: ArrayLike | None = None) -> NDArray[np.float64]:
     """``[EL, VaR_a, ES_a, VaR_a - EL]`` of a (weighted) loss sample."""
     el = weighted_mean(losses, weights)
@@ -266,6 +298,7 @@ def bootstrap_tail_statistics_paired(
     alpha: float,
     n_resamples: int,
     rng: np.random.Generator,
+    weights: Sequence[ArrayLike | None] | None = None,
 ) -> NDArray[np.float64]:
     """Paired bootstrap of ``[EL, VaR_a, ES_a, VaR_a - EL]`` for several loss series on the same scenarios.
 
@@ -277,12 +310,17 @@ def bootstrap_tail_statistics_paired(
     uses the same exact top-``M`` shortcut as :func:`bootstrap_tail_statistics`, counting
     how often each scenario is drawn once per resample.
 
+    ``weights`` (one array, or ``None`` for equal weights, per series) switches
+    to :func:`_bootstrap_paired_weighted`, for importance-sampling runs.
+
     Returns
     -------
     numpy.ndarray
         Shape ``(n_resamples, n_series, 4)``.
     """
     _check_level(alpha)
+    if weights is not None:
+        return _bootstrap_paired_weighted(series, weights, alpha, n_resamples, rng)
     xs = [np.asarray(x, dtype=np.float64).ravel() for x in series]
     n = xs[0].size
     if any(x.size != n for x in xs):
@@ -310,3 +348,133 @@ def bootstrap_tail_statistics_paired(
             var = float(top[_var_index(cdf, alpha)])
             out[b, j] = (el, var, _es_sorted(top, counts / n, cdf, alpha), var - el)
     return out
+
+
+#: The top scenarios kept by the weighted bootstrap hold this multiple of the tail probability ``1 - alpha``.
+TAIL_WEIGHT_MULTIPLE: float = 5.0
+
+
+def top_by_tail_weight(x: FloatArray, w: FloatArray, alpha: float, multiple: float = TAIL_WEIGHT_MULTIPLE) -> NDArray[np.int64]:
+    """Positions of the largest losses (ascending) holding ``multiple x (1 - alpha)`` of the weight, plus 100.
+
+    The weighted analogue of the top ``5 (S (1 - alpha) + 1) + 100`` scenarios
+    of the equal-weight bootstrap: a resample's tail lies inside them unless its
+    weights moved very far (checked by the callers).
+    """
+    n = x.size
+    order = np.argsort(x, kind="stable")
+    tail_weight = np.cumsum(w[order][::-1])
+    m = min(n, int(np.searchsorted(tail_weight, multiple * (1.0 - alpha))) + 101)
+    return order[n - m:]
+
+
+def _bootstrap_paired_weighted(
+    series: Sequence[ArrayLike],
+    weights: Sequence[ArrayLike | None],
+    alpha: float,
+    n_resamples: int,
+    rng: np.random.Generator,
+) -> NDArray[np.float64]:
+    """Paired bootstrap of ``[EL, VaR_a, ES_a, VaR_a - EL]`` for weighted series (importance sampling).
+
+    Scenarios are i.i.d. draws from the sampling distribution, each with its
+    weight. A resample draws ``S`` scenario indices with replacement (one set
+    shared by every series); a scenario drawn ``t`` times carries ``t x w``,
+    and the weights are renormalised within the resample. VaR and ES only need
+    the top scenarios of :func:`top_by_tail_weight`; a resample whose tail
+    does not fit inside them is recomputed in full.
+    """
+    if len(weights) != len(series):
+        raise ValueError("one weight array (or None) per series")
+    prepared = []
+    n = None
+    for x_raw, w_raw in zip(series, weights, strict=True):
+        x, w = _prepare(x_raw, w_raw)
+        if n is not None and x.size != n:
+            raise ValueError("all series must have the same number of scenarios")
+        n = x.size
+        top_idx = top_by_tail_weight(x, w, alpha)
+        prepared.append((x, w, w * x, top_idx, x[top_idx], w[top_idx]))
+    assert n is not None
+    out = np.empty((n_resamples, len(prepared), 4))
+    for b in range(n_resamples):
+        idx = rng.integers(0, n, size=n)
+        times = np.bincount(idx, minlength=n).astype(np.float64)
+        for j, (x, w, wx, top_idx, top, wtop) in enumerate(prepared):
+            total = float(times @ w)
+            el = float(times @ wx) / total
+            wt = times[top_idx] * wtop / total
+            w_top = float(wt.sum())
+            if 1.0 - w_top >= alpha - 1e-12:
+                out[b, j] = tail_statistics(x[idx], alpha, w[idx])
+                continue
+            cdf = 1.0 - (w_top - np.cumsum(wt))
+            var = float(top[_var_index(cdf, alpha)])
+            out[b, j] = (el, var, _es_sorted(top, wt, cdf, alpha), var - el)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Asymptotic intervals for weighted samples (importance sampling)
+# ---------------------------------------------------------------------------
+
+
+def weighted_var_interval(losses: ArrayLike, alpha: float, weights: ArrayLike | None = None,
+                          level: float = 0.95) -> tuple[float, float]:
+    """Interval for VaR_alpha by inverting the weighted CDF estimator.
+
+    ``F(VaR)`` is estimated by ``sum w 1{L <= VaR}`` with standard error
+    ``s = sqrt(sum w^2 (1{L <= VaR} - alpha)^2)`` (self-normalised weights).
+    The interval is ``[VaR_{alpha - z s}, VaR_{alpha + z s}]``. With equal
+    weights ``s = sqrt(alpha (1 - alpha) / S)`` and this is the
+    order-statistic interval of :func:`quantile_ci` (up to one rank).
+    """
+    _check_level(alpha)
+    x, w = _prepare(losses, weights)
+    xs, ws, cdf = _sorted_with_cdf(x, w)
+    var = xs[_var_index(cdf, alpha)]
+    below = (x <= var).astype(np.float64)
+    s = float(np.sqrt(np.sum(w**2 * (below - alpha) ** 2)))
+    z = float(norm.ppf(0.5 + level / 2.0))
+    lo_level, hi_level = max(alpha - z * s, 1e-12), min(alpha + z * s, 1.0 - 1e-12)
+    return float(xs[_var_index(cdf, lo_level)]), float(xs[_var_index(cdf, hi_level)])
+
+
+def weighted_es_standard_error(losses: ArrayLike, alpha: float, weights: ArrayLike | None = None) -> float:
+    """Asymptotic standard error of ES_alpha from a weighted sample (influence function).
+
+    ``psi_i = VaR + (L_i - VaR)^+ / (1 - alpha) - ES`` and
+    ``se = sqrt(sum w_i^2 psi_i^2)`` (Hong and Liu 2009; valid for importance
+    sampling with self-normalised weights). The error in VaR does not enter at
+    first order, a known property of ES.
+    """
+    x, w = _prepare(losses, weights)
+    var, es = var_es(x, alpha, w)
+    psi = var + np.maximum(x - var, 0.0) / (1.0 - alpha) - es
+    return float(np.sqrt(np.sum(w**2 * psi**2)))
+
+
+def tail_intervals(losses: ArrayLike, alpha: float, weights: ArrayLike | None = None,
+                   level: float = 0.95) -> dict[str, float]:
+    """EL, VaR, ES and EC = VaR - EL with asymptotic intervals valid for weighted samples.
+
+    * EL: mean +/- z standard errors (delta method);
+    * VaR: :func:`weighted_var_interval`;
+    * ES: +/- z :func:`weighted_es_standard_error`;
+    * EC: the VaR interval shifted by EL, widened by EL's error in quadrature
+      (conservative: EL and VaR errors are positively correlated).
+    """
+    x, w = _prepare(losses, weights)
+    z = float(norm.ppf(0.5 + level / 2.0))
+    el = float(w @ x)
+    se_el = float(np.sqrt(np.sum(w**2 * (x - el) ** 2)))
+    var, es = var_es(x, alpha, w)
+    v_lo, v_hi = weighted_var_interval(x, alpha, w, level)
+    se_es = weighted_es_standard_error(x, alpha, w)
+    ec = var - el
+    return {
+        "el": el, "el_low": el - z * se_el, "el_high": el + z * se_el, "el_se": se_el,
+        "var": var, "var_low": v_lo, "var_high": v_hi,
+        "es": es, "es_low": es - z * se_es, "es_high": es + z * se_es, "es_se": se_es,
+        "ec": ec, "ec_low": ec - float(np.hypot(var - v_lo, z * se_el)), "ec_high": ec + float(np.hypot(v_hi - var, z * se_el)),
+    }
