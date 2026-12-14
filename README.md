@@ -21,13 +21,14 @@ estimates; optionally, capital-constrained portfolio optimisation.
 | 7 | How sensitive is the answer to correlation? | `notebooks/07_sensitivity.ipynb` | done |
 | 8 | Concentration and who uses the cushion | `notebooks/08_allocation.ipynb` | done |
 | 9 | Are we paid enough? (RAROC) | `notebooks/09_raroc.ipynb` | done |
-| 10 | Stress test | — | to do |
+| 10 | Stress test, real-world check (Santander Pillar 3) and memo | `notebooks/10_stress_benchmark.ipynb`, `report/memo_committee.md` (draft) | done |
 | 11 | Extension: t-copula, importance sampling | — | planned |
 
 ## Repository layout
 
 ```
 data/raw/            input CSVs, never modified (not version-controlled, see below)
+data/external/       public reference data with their source (Santander Pillar 3 extract, Step 10)
 src/bc4/             the Python package: all logic lives here
     config.py        policy parameters, paths, seed, sector order
     data.py          loading and validation
@@ -38,9 +39,10 @@ src/bc4/             the Python package: all logic lives here
     vasicek.py       Vasicek one-factor model: conditional PD, default-rate law, ASRF VaR
     simulation.py    Monte Carlo engine: portfolio, factor models (one factor or correlated sectors,
                      Cholesky), copula, weighted scenarios, cache; many models on the same
-                     random numbers (simulate_many); loan defaults of chosen scenarios
+                     random numbers (simulate_many, simulate_variants for PD stress); loan defaults of chosen scenarios
                      re-generated from the seed (replay_defaults)
-    risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap, paired bootstrap)
+    risk_measures.py weighted EL / VaR / ES and their confidence intervals (order statistics, bootstrap, paired bootstrap);
+                     exceedance probabilities with exact binomial intervals
     allocation.py    Euler allocation of the tail (ES) to sectors, grades or loans; bootstrap of the tail weights
     raroc.py         RAROC, hurdle spreads, the Step 9 action rule, exit-to-hurdle analysis
     utils.py         generic helpers (weighted averages, group tables, seeded RNG streams)
@@ -53,6 +55,7 @@ outputs/tables/      generated tables    (stepNN_*.csv, amounts in EUR M)
 outputs/cache/       simulation results reused across runs (git-ignored; python pipeline.py --force-simulation rebuilds)
 tests/               pytest suite
 docs/decisions.md    log of modelling decisions and assumptions
+report/              memo to the Risk Committee (Step 10, draft until Step 11)
 pipeline.py          runs every implemented step end to end
 ```
 

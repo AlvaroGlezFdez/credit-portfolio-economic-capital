@@ -726,36 +726,37 @@ def multi_model_key(
     return hashlib.sha256(repr(parts).encode()).hexdigest()
 
 
-def simulate_many(
+def _total_losses(
     portfolio: SimulationPortfolio,
     factor_models: Sequence[FactorModel],
+    variants: Sequence[tuple[int, FloatArray]],
     copula: DependenceModel,
     n_scenarios: int,
     spawn_key: Sequence[int],
-    block_size: int = 10_000,
-    seed: int = config.SEED,
-    model_names: Sequence[str] | None = None,
-) -> MultiModelLosses:
-    """Total losses of several factor models on the *same* random numbers, in one pass.
+    block_size: int,
+    seed: int,
+) -> FloatArray:
+    """Total loss of each ``(factor model index, PD vector)`` variant on the same random numbers.
 
-    Equivalent to calling :func:`simulate` once per model with the same
-    ``spawn_key`` and keeping ``total_loss``: every row is bit-identical to
-    that call (unit-tested). The idiosyncratic draws, by far the most expensive
-    part, are made once per block and shared by every model; each model's
-    factor draws come from copies of the same streams. Only the total loss is
-    kept, so memory is ``8 x n_models x S`` bytes.
+    The idiosyncratic draws are made once per block; each factor model draws
+    its factors from copies of the same streams, so it sees exactly the numbers
+    of a separate :func:`simulate` call, and its latent variables are formed
+    once and compared with the default threshold of every variant that uses
+    it. Every row is bit-identical to ``simulate(...).total_loss`` for the
+    portfolio with that PD vector (same float32 operations).
     """
     n = portfolio.n_loans
-    if not factor_models:
-        raise ValueError("at least one factor model is required")
+    if not factor_models or not variants:
+        raise ValueError("at least one factor model and one variant are required")
     if any(fm.loadings.shape[0] != n for fm in factor_models):
         raise ValueError("every factor model must have one row of loadings per loan")
     if n_scenarios < 1 or block_size < 1:
         raise ValueError("n_scenarios and block_size must be positive")
-    names = tuple(model_names) if model_names is not None else tuple(fm.name for fm in factor_models)
-    if len(names) != len(factor_models):
-        raise ValueError("one name per factor model")
-    t0 = time.perf_counter()
+    for m, pd_ in variants:
+        if not 0 <= m < len(factor_models):
+            raise ValueError(f"factor model index {m} out of range")
+        if np.shape(pd_) != (n,) or np.any((np.asarray(pd_) <= 0) | (np.asarray(pd_) >= 1)):
+            raise ValueError("each PD vector must have one PD in (0, 1) per loan")
     streams = {piece: np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, piece)))
                for piece in (_FACTOR_STREAM, _MIXING_STREAM, _IDIOSYNCRATIC_STREAM)}
     k_max = max(fm.n_factors for fm in factor_models)
@@ -763,10 +764,10 @@ def simulate_many(
         np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(*spawn_key, _FACTOR_STREAM, j)))
         for j in range(1, k_max)]
     prepared = [(fm, fm.loadings.astype(np.float32), fm.idiosyncratic_weight.astype(np.float32)) for fm in factor_models]
-    thr = copula.thresholds(portfolio.pd).astype(np.float32)
+    thresholds = [(m, copula.thresholds(np.asarray(pd_, dtype=np.float64)).astype(np.float32)) for m, pd_ in variants]
     exposure = portfolio.exposure
     n_sec = len(portfolio.sector_names)
-    total = np.empty((len(factor_models), n_scenarios))
+    total = np.empty((len(variants), n_scenarios))
     work = np.empty((min(block_size, n_scenarios), n), dtype=np.float32)
 
     for start in range(0, n_scenarios, block_size):
@@ -786,18 +787,137 @@ def simulate_many(
             a += z.astype(np.float32) @ beta.T
             if mixing is not None:
                 a /= np.sqrt(mixing).astype(np.float32)[:, None]
-            rows, cols = np.nonzero(a < thr)
-            sector_loss = np.bincount(rows * n_sec + portfolio.sector[cols], weights=exposure[cols],
-                                      minlength=b * n_sec).reshape(b, n_sec)
-            total[m, sl] = sector_loss.sum(axis=1)
+            for v, (vm, thr) in enumerate(thresholds):
+                if vm != m:
+                    continue
+                rows, cols = np.nonzero(a < thr)
+                sector_loss = np.bincount(rows * n_sec + portfolio.sector[cols], weights=exposure[cols],
+                                          minlength=b * n_sec).reshape(b, n_sec)
+                total[v, sl] = sector_loss.sum(axis=1)
+    return total
 
+
+def simulate_many(
+    portfolio: SimulationPortfolio,
+    factor_models: Sequence[FactorModel],
+    copula: DependenceModel,
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+    model_names: Sequence[str] | None = None,
+) -> MultiModelLosses:
+    """Total losses of several factor models on the *same* random numbers, in one pass.
+
+    Equivalent to calling :func:`simulate` once per model with the same
+    ``spawn_key`` and keeping ``total_loss``: every row is bit-identical to
+    that call (unit-tested). The idiosyncratic draws, by far the most expensive
+    part, are made once per block and shared by every model; each model's
+    factor draws come from copies of the same streams. Only the total loss is
+    kept, so memory is ``8 x n_models x S`` bytes.
+    """
+    if not factor_models:
+        raise ValueError("at least one factor model is required")
+    names = tuple(model_names) if model_names is not None else tuple(fm.name for fm in factor_models)
+    if len(names) != len(factor_models):
+        raise ValueError("one name per factor model")
+    t0 = time.perf_counter()
+    total = _total_losses(portfolio, factor_models, [(m, portfolio.pd) for m in range(len(factor_models))], copula,
+                          n_scenarios, spawn_key, block_size, seed)
     meta: dict[str, object] = {
         "engine_version": ENGINE_VERSION, "n_scenarios": n_scenarios, "block_size": block_size, "seed": seed,
-        "spawn_key": list(spawn_key), "copula": copula.name, "n_loans": n,
+        "spawn_key": list(spawn_key), "copula": copula.name, "n_loans": portfolio.n_loans,
         "runtime_seconds": round(time.perf_counter() - t0, 2),
         "key": multi_model_key(portfolio, factor_models, copula, n_scenarios, block_size, spawn_key, seed),
     }
     return MultiModelLosses(total_loss=total, model_names=names, meta=meta)
+
+
+def variants_key(
+    portfolio: SimulationPortfolio,
+    factor_models: Sequence[FactorModel],
+    variants: Sequence[tuple[int, FloatArray]],
+    copula: DependenceModel,
+    n_scenarios: int,
+    block_size: int,
+    spawn_key: Sequence[int],
+    seed: int = config.SEED,
+) -> str:
+    """Fingerprint of everything that determines :func:`simulate_variants`'s output (cache key)."""
+    h = hashlib.sha256()
+    parts = [ENGINE_VERSION, "variants-total-loss-only", portfolio.fingerprint(), [fm.fingerprint() for fm in factor_models],
+             [m for m, _ in variants], copula.name, n_scenarios, block_size, tuple(spawn_key), seed]
+    h.update(repr(parts).encode())
+    for _, pd_ in variants:
+        h.update(np.ascontiguousarray(pd_, dtype=np.float64).tobytes())
+    return h.hexdigest()
+
+
+def simulate_variants(
+    portfolio: SimulationPortfolio,
+    factor_models: Sequence[FactorModel],
+    variants: Sequence[tuple[int, ArrayLike1d]],
+    copula: DependenceModel,
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+    names: Sequence[str] | None = None,
+) -> MultiModelLosses:
+    """Total losses of several PD vectors (and factor models) on the *same* random numbers, in one pass.
+
+    ``variants[k] = (m, pd)`` simulates the portfolio with PDs ``pd`` (EAD, LGD
+    and sectors unchanged) under ``factor_models[m]``. Row ``k`` is
+    bit-identical to ``simulate(portfolio with pd, factor_models[m], ...)``
+    with the same ``spawn_key`` (unit-tested): only the default thresholds
+    move, the economies and idiosyncratic draws are the same. Used for PD
+    stress tests (Step 10).
+    """
+    vs = [(int(m), np.asarray(pd_, dtype=np.float64)) for m, pd_ in variants]
+    labels = tuple(names) if names is not None else tuple(f"variant {k}" for k in range(len(vs)))
+    if len(labels) != len(vs):
+        raise ValueError("one name per variant")
+    t0 = time.perf_counter()
+    total = _total_losses(portfolio, factor_models, vs, copula, n_scenarios, spawn_key, block_size, seed)
+    meta: dict[str, object] = {
+        "engine_version": ENGINE_VERSION, "n_scenarios": n_scenarios, "block_size": block_size, "seed": seed,
+        "spawn_key": list(spawn_key), "copula": copula.name, "n_loans": portfolio.n_loans,
+        "runtime_seconds": round(time.perf_counter() - t0, 2),
+        "key": variants_key(portfolio, factor_models, vs, copula, n_scenarios, block_size, spawn_key, seed),
+    }
+    return MultiModelLosses(total_loss=total, model_names=labels, meta=meta)
+
+
+def simulate_variants_cached(
+    cache_path: Path,
+    portfolio: SimulationPortfolio,
+    factor_models: Sequence[FactorModel],
+    variants: Sequence[tuple[int, ArrayLike1d]],
+    copula: DependenceModel,
+    n_scenarios: int,
+    spawn_key: Sequence[int],
+    block_size: int = 10_000,
+    seed: int = config.SEED,
+    names: Sequence[str] | None = None,
+    force: bool = False,
+    write: bool = True,
+) -> tuple[MultiModelLosses, bool]:
+    """Reuse ``cache_path`` if its key matches; otherwise run :func:`simulate_variants`.
+
+    Returns
+    -------
+    (result, from_cache)
+    """
+    vs = [(int(m), np.asarray(pd_, dtype=np.float64)) for m, pd_ in variants]
+    key = variants_key(portfolio, factor_models, vs, copula, n_scenarios, block_size, spawn_key, seed)
+    if not force and cache_path.is_file():
+        cached = MultiModelLosses.load(cache_path)
+        if cached.meta.get("key") == key:
+            return cached, True
+    result = simulate_variants(portfolio, factor_models, vs, copula, n_scenarios, spawn_key, block_size, seed, names)
+    if write:
+        result.save(cache_path)
+    return result, False
 
 
 def simulate_many_cached(

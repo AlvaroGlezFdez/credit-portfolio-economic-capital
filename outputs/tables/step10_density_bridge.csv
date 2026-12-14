@@ -1,0 +1,8 @@
+case,kind,lgd_pct,maturity_years,pd_pct,rwa_density_pct,change_from_meridian_pp,gap_to_santander_pp,share_of_gap_explained_pct
+"Meridian, Step 3 (own LGD and maturity)",main,40.957,3.56,1.089,77.003,0.0,28.0508,-0.0
+(i) with Santander's average LGD,main,35.341,3.56,1.089,66.94,-10.0637,17.9871,35.877
+(ii) with Santander's average maturity,main,40.957,2.0,1.089,61.658,-15.3456,12.7052,54.707
+(iii) with both,main,35.341,2.0,1.089,53.692,-23.3113,4.7395,83.104
+"(iii) with both, maturity 1.5 years",maturity sensitivity,35.341,1.5,1.089,49.499,-27.5045,0.5463,98.053
+"(iii) with both, maturity 2.5 years",maturity sensitivity,35.341,2.5,1.089,57.885,-19.118,8.9328,68.155
+"Santander, non-defaulted (reported RWA)",main,35.341,2.0,1.517,48.952,-28.0508,0.0,100.0

@@ -23,7 +23,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from scipy.stats import norm
+from scipy.stats import beta, norm
 
 FloatArray = NDArray[np.float64]
 
@@ -179,6 +179,35 @@ def percentile_interval(draws: ArrayLike, level: float = 0.95) -> tuple[NDArray[
     d = np.asarray(draws, dtype=np.float64)
     a = (1.0 - level) / 2.0
     return np.quantile(d, a, axis=0), np.quantile(d, 1.0 - a, axis=0)
+
+
+def binomial_interval(successes: int, trials: int, level: float = 0.95) -> tuple[float, float]:
+    """Exact (Clopper-Pearson) interval for a binomial proportion.
+
+    ``[B(a/2; x, n - x + 1), B(1 - a/2; x + 1, n - x)]`` with ``B`` the beta
+    quantile, and the bounds 0 (x = 0) and 1 (x = n) at the edges. It never
+    covers less than ``level``, also for proportions near zero.
+    """
+    if trials < 1 or not 0 <= successes <= trials:
+        raise ValueError("need 0 <= successes <= trials and trials >= 1")
+    a = 1.0 - level
+    lo = 0.0 if successes == 0 else float(beta.ppf(a / 2, successes, trials - successes + 1))
+    hi = 1.0 if successes == trials else float(beta.ppf(1 - a / 2, successes + 1, trials - successes))
+    return lo, hi
+
+
+def exceedance_probability(losses: ArrayLike, threshold: float, level: float = 0.95) -> tuple[float, float, float]:
+    """``P(L > threshold)`` from equally weighted scenarios, with its exact binomial interval.
+
+    Returns ``(p, low, high)``. The count of scenarios with a loss strictly
+    above ``threshold`` is binomial(S, p) when the scenarios are independent.
+    """
+    x = np.asarray(losses, dtype=np.float64)
+    if x.ndim != 1 or x.size == 0:
+        raise ValueError("losses must be a non-empty 1-D array")
+    k = int(np.count_nonzero(x > threshold))
+    lo, hi = binomial_interval(k, x.size, level)
+    return k / x.size, lo, hi
 
 
 def tail_statistics(losses: ArrayLike, alpha: float, weights: ArrayLike | None = None) -> NDArray[np.float64]:

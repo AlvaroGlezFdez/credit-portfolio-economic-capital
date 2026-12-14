@@ -387,3 +387,73 @@ Concentration (Step 1 functions): borrower HHI 0.0063, effective number 159 (out
   - Repricing the five sectors below 15% needs **EUR 0.80 M** more net income a year (+8.5 bps on EUR 933 M).
   - The exit alternative drops 87 loans (EUR 90.5 M, 9.7% of those sectors' EAD), 75 of them in grades 6–7, plus P1138. It forgoes EUR 0.67 M of net income and frees EUR 10.1 M of regulatory capital.
   - Both bring economic profit to about zero; the exit leaves slightly more (+EUR 0.05 M), but on a smaller book.
+
+## Step 10 — Stress test, real-world check and memo
+
+**Headline (a):** the Step 6 model with every PD multiplied by k, on the same random numbers. EUR M, 95% intervals in brackets. P = probability that the annual loss exceeds the EUR 40 M budget plus the baseline EL (EUR 44.5 M in total).
+
+| k | EL | VaR 99.9% | ES 99.9% | EC | EC / budget | P(L > 40 M + EL) | Regulatory capital |
+|---|---|---|---|---|---|---|---|
+| 1 | 4.50 | 39.92 [39.44, 40.29] | 47.21 | **35.43** [34.94, 35.78] | 89% | 0.050% [0.046, 0.055] | 63.5 |
+| 1.5 | 6.75 | 50.58 [50.13, 51.22] | 59.37 | **43.83** [43.39, 44.52] | 110% | 0.205% [0.196, 0.214] | 73.2 |
+| 2 | 8.99 | 60.17 [59.59, 60.83] | 70.16 | **51.18** [50.59, 51.83] | 128% | **0.519%** [0.505, 0.534] | 80.4 |
+| 3 | 13.49 | 76.52 [75.78, 77.16] | 87.96 | **63.03** [62.28, 63.67] | 158% | 1.851% [1.825, 1.878] | 91.2 |
+
+**Reverse stress test:**
+- EC reaches EUR 40 M at **k* = 1.26** [1.23, 1.29], i.e. PDs 26% higher.
+- P reaches the 0.1% target at **k* = 1.21** [1.18, 1.23], i.e. PDs 21% higher.
+
+**Headline (b):** Banco Santander, *Q2 2026 Pillar 3 Disclosures Report* (data at 30 June 2026), **page 53**, table **"CR6 - FIRB approach - Credit risk exposures by exposure class and PD range"**, rows **"Corporates - Other"**.
+
+| | Meridian (Step 3 regulatory basis) | Santander, non-defaulted | Santander, as reported |
+|---|---|---|---|
+| Average PD | 1.09% | 1.52% | 3.46% |
+| Average LGD | 40.96% | 35.34% | 35.38% |
+| Average maturity | 3.56 years | 2 years | 2 years |
+| RWA density | **77.0%** | **49.0%** | 48.0% |
+
+Meridian's density recomputed with Santander's inputs:
+- with Santander's LGD: 66.9% (−10.1 pp);
+- with Santander's maturity: 61.7% (−15.3 pp);
+- with both: **53.7%** (−23.3 pp, **83% of the gap**).
+
+| # | Decision / assumption | Rationale | Status |
+|---|---|---|---|
+| 10.1 | **Stress model = Step 6** (six sectors, Gaussian copula), 1,000,000 years. It uses Step 6's random stream (5, 0) with **common random numbers**: the same economies and idiosyncratic draws for every k; only the default thresholds Φ⁻¹(PD) move. The run with k = 1 is checked to equal Step 6's simulation bit for bit, or the step fails. | Brief. All differences between k are due to the stress alone, and in every simulated year a stressed book loses at least as much as the baseline (tested). | CONFIRMED |
+| 10.2 | **Stressed PD = min(k × PD, 99.9%)**, with k ∈ {1, 1.5, 2, 3}. No loan reaches the cap: the highest PD is 10%, i.e. 30% at k = 3. | Statement. | CONFIRMED |
+| 10.3 | **Each loan keeps its baseline ρ**, computed from the unstressed PD. As a sensitivity, ρ recomputed from the stressed PD would lower EC by 4.4% (k = 1.5), 7.6% (k = 2) and 11.9% (k = 3), because the Basel formula gives higher PDs a lower ρ. | Brief. Lower correlation in a downturn would be economically perverse; the sensitivity shows that the choice is the prudent one. | CONFIRMED |
+| 10.4 | **Exceedance probability** P(L > EUR 40 M + baseline EL), with the baseline simulated EL of EUR 4.497 M; it is the budget the Board approved on top of today's EL. P(L > EUR 40 M + stressed EL) is a second column. The interval is the **exact binomial (Clopper–Pearson)** interval. | Brief. Clopper–Pearson never under-covers, also for probabilities near zero. At 1,000,000 years it is practically the normal interval. | PROPOSED |
+| 10.5 | **Intervals:**<br>• EL: ± 1.96 standard errors;<br>• VaR: order statistics, as in Step 5;<br>• ES, EC and the reverse-stress k*: **one paired bootstrap** over all 16 runs, 1,000 resamples, stream (10, 1). | Same methods as Steps 5–7. Pairing gives consistent intervals for the curve and its crossings. | PROPOSED |
+| 10.6 | **Reverse stress test** on the grid k = 1.0 to 2.0 in steps of 0.1, plus 2.5 and 3.0, by linear interpolation.<br>• Target (i): EC = EUR 40 M.<br>• Target (ii): P = 0.1%. It is computed as VaR = EUR 40 M + baseline EL, which is exactly equivalent for the empirical distribution (tested). Interpolating the probability curve directly gives the same 1.21.<br>• Target (i) is the same as P(L > EUR 40 M + *stressed* EL) = 0.1%. | Brief. 100% of the bootstrap resamples cross the target inside the grid. | PROPOSED |
+| 10.7 | **Regulatory capital under stress:** the Step 3 headline formula (PD floor 0.05%, maturity in [1, 5] years) with the stressed PDs. It is shown for context only. | Brief. It rises less than EC (×1.27 at k = 2, against ×1.44), because the Basel formula lowers ρ as PD rises. | PROPOSED |
+| 10.8 | **Santander source and figures.**<br>• I checked the brief's first reading in the PDF: EAD EUR 159,894 M, PD 3.46%, LGD 35.38%, RWA density 47.99%, as reported.<br>• Two corrections: the maturity is printed as a whole number ("2", not "2.00"), and the table title has no "EU" prefix.<br>• The table has **no non-defaulted subtotal**, so it is computed from the seven PD bands below 100%: EAD EUR 156,744 M, **PD 1.52%**, LGD 35.34%. The RWA of defaulted exposures is shown as "—", so all EUR 76,730 M of RWA is in the non-defaulted bands: **density 48.95%**.<br>• The rows are stored in `data/external/` with their provenance (README) and checked when loaded: the bands add up to the subtotal and the RW column equals RWA / EAD, within the report's rounding. | Brief. Our book has no defaulted loans, and including defaults would triple the average PD. | CONFIRMED (source); PROPOSED (non-defaulted computation) |
+| 10.9 | **Meridian comparison basis: Step 3 headline**, i.e. PD floored at 0.05% and maturity bounded to [1, 5] years. This is the basis on which a regulator would see the book. The raw inputs are shown alongside: PD 1.088%, maturity 3.83 years. | Like for like with Santander's regulatory figures. | PROPOSED |
+| 10.10 | **Counterfactual densities:** every Meridian loan gets Santander's average LGD (35.34%) and/or maturity (2 years), and the Step 3 formula is recomputed. Because Santander's maturity is printed as a whole number, maturities of 1.5 and 2.5 years are also shown: with both inputs the density is then 49.5% and 57.9%. | Brief. Setting the inputs equal, not scaling them, is the literal "with Santander's average". | PROPOSED |
+| 10.11 | **Extra: formula check on Santander's bands.** Our IRB formula applied to each band's average PD, LGD and maturity gives a 52.8% density, against 49.0% reported (+3.8 pp). The gap is in the high-PD bands. | It shows how much of the remaining gap (4.7 pp after LGD and maturity) is not about Meridian's inputs at all. | PROPOSED (keep or drop) |
+| 10.12 | **Memo** `report/memo_committee.md`: one page, plain English, for the CFO / Risk Committee. **It is a draft**; Step 11 (fat tails) may change the headline. No PDF: the toolchain has no Markdown-to-PDF converter (no pandoc), and adding one was out of scope. | Brief. | TO UPDATE after Step 11 |
+
+### Engineering
+
+| # | Decision | Rationale |
+|---|---|---|
+| 10.E1 | **`simulation._total_losses`**, a shared core: each (factor model, PD vector) variant gets the same random numbers. The idiosyncratic draws are made once per block, the latent variables once per factor model, and each variant only moves the threshold.<br>• `simulate_many` (Step 7) now calls it, with an unchanged key, bit-identical rows and the Step 7 cache reused.<br>• New `simulate_variants` and `simulate_variants_cached`: each row equals a separate `simulate` call bit for bit (tested). | 16 stress runs × 1 M years in about 130 s, against about 7 minutes for separate runs. |
+| 10.E2 | **`risk_measures.binomial_interval`** (Clopper–Pearson) and **`exceedance_probability`**. | Reusable in Step 11. |
+| 10.E3 | **Cache** `outputs/cache/step10_stress.npz`: total losses only, 16 × 1 M float64, about 128 MB, git-ignored. | A warm Step 10 takes about 70 s, mostly the paired bootstrap. |
+| 10.E4 | **`data/external/`** holds public, version-controlled reference data (unlike `data/raw/`), with a README giving the source, page, table, rows and access date. | Reproducible and citable. |
+
+### Observations to carry into Step 11 (no decision taken yet)
+
+- **The EUR 40 M budget holds today, but with a thin margin.**
+  - EC is EUR 35.4 M, 89% of the budget, and P(L > EUR 44.5 M) is 0.05%, about 1 year in 2,000.
+  - Default rates 21–26% above our estimates use up the margin. That is a much milder deterioration than the statement's scenarios of PD × 2 and × 3.
+- **If defaults double, the bank is not safe on the Board's own terms.**
+  - EC rises to EUR 51.2 M, 28% above the budget.
+  - The budget is then beaten about 1 year in 190, five times the 1-in-1,000 target.
+  - The regulatory capital (EUR 80.4 M) would still cover the 1-in-1,000 loss (VaR − EL = EUR 51.2 M).
+- **Meridian's RWA density (77%) is well above Santander's (49%)** on a lower average PD. Most of the gap (83%) comes from Meridian's longer maturities (3.6 vs 2 years) and higher LGDs (41% vs 35%). The rest is consistent with features we do not model:
+  - the reduced correlation Basel allows for small and medium-sized companies;
+  - the spread of PDs within each band.
+- **Limits of the comparison:**
+  - Santander's book is 150 times larger and spread across many countries;
+  - F-IRB LGDs are set by the regulator (40–45% before collateral), not estimated;
+  - Meridian's book is synthetic.

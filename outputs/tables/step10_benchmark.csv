@@ -1,0 +1,9 @@
+metric,unit,meridian_regulatory,meridian_own_inputs,santander_non_defaulted,santander_as_reported,meridian_regulatory_minus_santander_non_defaulted
+EAD,EUR M,1031.533,,156744.0,159894.0,-155712.467
+Number of obligors,count,1206.0,,162263.0,171537.0,-161057.0
+Average EAD per obligor,EUR M,0.8553,,0.966,0.9321,-0.1107
+Average PD (EAD-weighted),%,1.0892,1.0883,1.5169,3.46,-0.4276
+Average LGD (EAD-weighted),%,40.9567,40.9567,35.3408,35.38,5.6158
+Average maturity (EAD-weighted),years,3.5595,3.8343,2.0,2.0,1.5595
+RWA,EUR M,794.3138,,76730.0,76730.0,-75935.6862
+RWA density (RWA / EAD),%,77.0032,,48.9524,47.99,28.0508

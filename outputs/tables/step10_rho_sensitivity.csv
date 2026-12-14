@@ -1,0 +1,4 @@
+pd_multiplier_x,rho_baseline_ead_weighted_pct,rho_from_stressed_pd_ead_weighted_pct,ec_baseline_rho_eur_m,ec_rho_from_stressed_pd_eur_m,ec_difference_eur_m,ec_difference_pct,prob_baseline_rho_pct,prob_rho_from_stressed_pd_pct
+1.5,20.401,19.442,43.834,41.924,-1.91,-4.358,0.205,0.169
+2.0,20.401,18.697,51.176,47.296,-3.881,-7.583,0.519,0.39
+3.0,20.401,17.59,63.032,55.535,-7.497,-11.894,1.851,1.361

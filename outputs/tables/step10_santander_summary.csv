@@ -1,0 +1,4 @@
+population,ead_eur_m,n_obligors,pd_pct,lgd_pct,maturity_years,rwa_eur_m,rwa_density_pct
+"As reported (subtotal, includes defaulted)",159894.0,171537,3.46,35.38,2.0,76730.0,47.99
+"Recomputed from the PD bands, including defaulted",159893.0,171537,3.456,35.382,2.0,76730.0,47.988
+Non-defaulted (the seven PD bands below 100%),156744.0,162263,1.517,35.341,2.0,76730.0,48.952

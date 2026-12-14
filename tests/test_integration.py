@@ -279,3 +279,36 @@ def s8_table() -> str:
     from bc4.steps import step08_allocation as s8
 
     return s8.SECTOR_CAPITAL_TABLE
+
+
+def test_step10_stress_small_run() -> None:
+    """Step 10 on the real book: 20,000 scenarios, 30 resamples (no cache written)."""
+    import numpy as np
+
+    from bc4 import basel as bs
+    from bc4 import simulation as sim
+    from bc4.steps import step05_monte_carlo as s5
+    from bc4.steps import step06_sectors as s6
+    from bc4.steps import step10_stress_benchmark as s10
+
+    data = load_data()
+    runs = s10.run_simulations(data, write_cache=False, n_scenarios=20_000)
+    assert not runs.from_cache
+    # k = 1 is Step 6's simulation on the same random numbers
+    book = s5.actual_portfolio(data.loans)
+    step6 = sim.simulate(book, s6.sector_factor_model(book, data.correlations), sim.GaussianCopula(), 20_000, s6.SIM_KEY,
+                         s6.BLOCK_SIZE)
+    np.testing.assert_array_equal(runs.main(1.0), step6.total_loss)
+    draws = s10.bootstrap(runs, 30)
+    t = s10.compute_tables(data, runs, draws)
+    g = t["stress_grid"]
+    assert list(g["pd_multiplier_x"]) == list(s10.STRESS_GRID)
+    assert (np.diff(g["el_eur"]) > 0).all() and (np.diff(g["var_eur"]) >= 0).all()
+    np.testing.assert_allclose(g["el_analytic_eur"], g.loc[0, "el_analytic_eur"] * g["pd_multiplier_x"], rtol=1e-12)
+    assert (np.diff(g["prob_loss_above_budget_plus_baseline_el_pct"]) >= 0).all()
+    assert (g["regulatory_capital_eur"].diff().dropna() > 0).all()
+    assert set(t["stress_reported"]["pd_multiplier_x"]) == set(s10.REPORTED_MULTIPLIERS)
+    bridge = t["density_bridge"].set_index("case")
+    step3_density = 100 * bs.irb_capital(data.loans)["rwa_eur"].sum() / data.loans["ead"].sum()
+    assert bridge.iloc[0]["rwa_density_pct"] == pytest.approx(step3_density)
+    assert t["rho_sensitivity"]["ec_difference_eur"].lt(0).all()  # recomputing rho lowers capital under stress

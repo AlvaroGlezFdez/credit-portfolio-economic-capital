@@ -1,0 +1,3 @@
+target,level_eur_m,pd_multiplier_x,pd_multiplier_ci95_low_x,pd_multiplier_ci95_high_x,resamples_with_crossing_pct,pd_increase_pct,pd_ead_weighted_pct,check_interpolating_probability_x
+EC = EUR 40 M (VaR - stressed EL reaches the budget),40.0,1.26,1.23,1.29,100.0,26.175,1.373,
+P(L > EUR 40 M + baseline EL) = 0.1% (VaR reaches EUR 40 M + baseline EL),44.497,1.21,1.18,1.23,100.0,20.554,1.312,1.21

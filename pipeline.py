@@ -31,6 +31,7 @@ from bc4.steps import (  # noqa: E402
     step07_sensitivity,
     step08_allocation,
     step09_raroc,
+    step10_stress_benchmark,
 )
 
 LOG = logging.getLogger("bc4.pipeline")
@@ -46,6 +47,7 @@ STEPS: dict[int, Callable[..., object]] = {
     7: step07_sensitivity.run,
     8: step08_allocation.run,
     9: step09_raroc.run,
+    10: step10_stress_benchmark.run,
 }
 
 
